@@ -1,0 +1,27 @@
+{
+  "id": "urban_garbage_collection",
+  "name": "Urban Route & Risk Optimization (DAA Benchmark)",
+  "domain": "logistics",
+  "description": "10-sector urban municipal waste collection & risk minimization network with time windows and truck capacity constraints.",
+  "default_mode": "tour",
+  "origin_id": "node_0",
+  "destination_id": "node_0",
+  "vehicle_speed": 4.0,
+  "cost_per_distance": 10.0,
+  "vehicle_capacity": 55.0,
+  "start_time": 6.0,
+  "distance_unit": "km",
+  "nodes": [
+    {"id": "node_0", "name": "Depot", "x": 0.0, "y": 0.0, "risk": 0.0, "demand": 0.0, "tw_start": 6.0, "tw_end": 20.0, "service_time": 0.0, "node_type": "hub"},
+    {"id": "node_1", "name": "Sector A", "x": 2.0, "y": 4.0, "risk": 8.0, "demand": 7.0, "tw_start": 6.0, "tw_end": 14.0, "service_time": 0.25, "node_type": "priority"},
+    {"id": "node_2", "name": "Sector B", "x": 5.0, "y": 2.0, "risk": 3.0, "demand": 4.0, "tw_start": 7.0, "tw_end": 18.0, "service_time": 0.20, "node_type": "standard"},
+    {"id": "node_3", "name": "Sector C", "x": 8.0, "y": 6.0, "risk": 9.0, "demand": 8.0, "tw_start": 6.0, "tw_end": 13.0, "service_time": 0.30, "node_type": "priority"},
+    {"id": "node_4", "name": "Sector D", "x": 3.0, "y": 8.0, "risk": 5.0, "demand": 5.0, "tw_start": 7.0, "tw_end": 17.0, "service_time": 0.25, "node_type": "standard"},
+    {"id": "node_5", "name": "Sector E", "x": 7.0, "y": 1.0, "risk": 7.0, "demand": 6.0, "tw_start": 6.5, "tw_end": 15.0, "service_time": 0.25, "node_type": "priority"},
+    {"id": "node_6", "name": "Sector F", "x": 1.0, "y": 6.0, "risk": 2.0, "demand": 3.0, "tw_start": 8.0, "tw_end": 19.0, "service_time": 0.15, "node_type": "standard"},
+    {"id": "node_7", "name": "Sector G", "x": 6.0, "y": 9.0, "risk": 6.0, "demand": 6.0, "tw_start": 7.0, "tw_end": 16.0, "service_time": 0.25, "node_type": "standard"},
+    {"id": "node_8", "name": "Sector H", "x": 9.0, "y": 3.0, "risk": 4.0, "demand": 4.0, "tw_start": 8.0, "tw_end": 18.0, "service_time": 0.20, "node_type": "standard"},
+    {"id": "node_9", "name": "Sector I", "x": 4.0, "y": 5.0, "risk": 10.0, "demand": 9.0, "tw_start": 6.0, "tw_end": 12.0, "service_time": 0.30, "node_type": "critical"}
+  ],
+  "edges": []
+}

@@ -1,0 +1,29 @@
+{
+  "id": "regional_supply_chain",
+  "name": "Regional Drone & Fleet Supply Chain",
+  "domain": "supply_chain",
+  "description": "12-station autonomous freight & drone dispatch graph with cold-chain time windows and hazard corridors.",
+  "default_mode": "tour",
+  "origin_id": "dc_0",
+  "destination_id": "dc_0",
+  "vehicle_speed": 5.0,
+  "cost_per_distance": 18.0,
+  "vehicle_capacity": 95.0,
+  "start_time": 7.0,
+  "distance_unit": "km",
+  "nodes": [
+    {"id": "dc_0", "name": "Central Hub", "x": 5.0, "y": 5.0, "risk": 0.0, "demand": 0.0, "tw_start": 6.0, "tw_end": 22.0, "service_time": 0.0, "node_type": "hub"},
+    {"id": "st_1", "name": "MedCenter North", "x": 4.2, "y": 8.4, "risk": 9.5, "demand": 10.0, "tw_start": 7.0, "tw_end": 10.0, "service_time": 0.25, "node_type": "critical"},
+    {"id": "st_2", "name": "Port Terminal", "x": 1.2, "y": 6.2, "risk": 6.5, "demand": 12.0, "tw_start": 7.0, "tw_end": 13.0, "service_time": 0.30, "node_type": "priority"},
+    {"id": "st_3", "name": "Tech Park West", "x": 1.8, "y": 2.5, "risk": 3.0, "demand": 7.0, "tw_start": 8.0, "tw_end": 16.0, "service_time": 0.20, "node_type": "standard"},
+    {"id": "st_4", "name": "Rail Yard South", "x": 4.8, "y": 1.1, "risk": 5.0, "demand": 11.0, "tw_start": 7.5, "tw_end": 15.0, "service_time": 0.25, "node_type": "standard"},
+    {"id": "st_5", "name": "BioLab East", "x": 8.5, "y": 3.2, "risk": 8.5, "demand": 8.0, "tw_start": 7.0, "tw_end": 11.5, "service_time": 0.25, "node_type": "critical"},
+    {"id": "st_6", "name": "Airport Cargo", "x": 9.1, "y": 7.4, "risk": 7.0, "demand": 14.0, "tw_start": 7.0, "tw_end": 14.0, "service_time": 0.35, "node_type": "priority"},
+    {"id": "st_7", "name": "Cold Storage N", "x": 6.9, "y": 9.1, "risk": 7.5, "demand": 9.0, "tw_start": 7.5, "tw_end": 12.5, "service_time": 0.20, "node_type": "priority"},
+    {"id": "st_8", "name": "Market Square", "x": 3.0, "y": 5.3, "risk": 4.0, "demand": 6.0, "tw_start": 8.5, "tw_end": 18.0, "service_time": 0.15, "node_type": "standard"},
+    {"id": "st_9", "name": "Assembly Plant", "x": 7.2, "y": 5.2, "risk": 4.5, "demand": 8.0, "tw_start": 8.0, "tw_end": 17.0, "service_time": 0.20, "node_type": "standard"},
+    {"id": "st_10", "name": "Substation 4", "x": 2.9, "y": 7.8, "risk": 5.5, "demand": 5.0, "tw_start": 8.0, "tw_end": 16.0, "service_time": 0.15, "node_type": "standard"},
+    {"id": "st_11", "name": "Harbor Depot", "x": 6.4, "y": 2.4, "risk": 3.5, "demand": 5.0, "tw_start": 9.0, "tw_end": 19.0, "service_time": 0.15, "node_type": "standard"}
+  ],
+  "edges": []
+}
