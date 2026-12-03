@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import yaml
 from pydantic import BaseModel, Field
@@ -19,8 +19,13 @@ class SolverSettings(BaseModel):
     default_mode: str = "tour"
     sa_initial_temp: float = 5000.0
     sa_cooling_rate: float = 0.9992
-    sa_iterations: int = 45000
+    sa_iterations: int = 3500
     sa_seed: int = 42
+    ga_population: int = 48
+    ga_generations: int = 75
+    ga_mutation_rate: float = 0.22
+    ga_seed: int = 42
+    weighted_astar_epsilon: float = 2.5
     greedy_risk_weight: float = 0.65
     greedy_distance_weight: float = 0.35
     brute_force_max_nodes: int = 10
@@ -30,6 +35,15 @@ class SolverSettings(BaseModel):
     penalty_capacity_violation: float = 1500.0
     penalty_blocked_edge: float = 100000.0
     penalty_budget_violation: float = 1200.0
+    priority_presets: Dict[str, List[float]] = Field(
+        default_factory=lambda: {
+            "balanced": [0.34, 0.33, 0.33],
+            "money": [1.0, 0.0, 0.0],
+            "time": [0.0, 1.0, 0.0],
+            "risk": [0.0, 0.0, 1.0],
+            "efficiency": [0.55, 0.35, 0.10],
+        }
+    )
 
 
 class DefaultsSettings(BaseModel):

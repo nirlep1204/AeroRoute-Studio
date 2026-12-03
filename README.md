@@ -16,30 +16,41 @@ An interactive **Route, Flight & Logistics Optimization Studio** featuring real-
 - **Corridor Closures & Rerouting**: Click any two nodes in **Block Corridor** mode to simulate road closures or no-fly airspace restrictions and watch every solver adapt.
 - **Animated Route Playback**: Play/pause live vehicle or aircraft traversal along smooth quadratic Bezier flight/route arcs with leg-by-leg HUD telemetry.
 
-### 2. Multi-Objective Algorithms & Scheduling
-- **Multi-Stop Tour & VRP Mode**:
-  - **Brute Force (Exact Optimal)** for $N \le 10$
+### 2. Multi-Objective Algorithms & Priority Criteria
+Select a priority (`balanced`, `money`, `time`, `risk`, `efficiency`, or `custom` weights) and compare **7 specialized solvers** in each mode:
+
+- **Multi-Stop Tour & VRP Mode** (7–8 Solvers):
   - **Simulated Annealing + 2-Opt Refinement**
+  - **Genetic Algorithm (Order Crossover OX1 + Elitism)**
+  - **Cheapest Insertion TSP**
+  - **Earliest Deadline First (EDF Time-Window Scheduler)**
   - **Weighted Multi-Objective Greedy**
   - **TSP Nearest Neighbor**
   - **Prim's Minimum Spanning Tree + Preorder Tour**
-- **Point-to-Point Flight / Corridor Mode**:
+  - **Brute Force Branch-and-Bound (Exact Optimal)** for $N \le 10$
+- **Point-to-Point Flight / Corridor Mode** (7 Solvers):
   - **A\* Informed Search** (admissible Euclidean heuristic + frontier trace)
+  - **Weighted A\* ($\epsilon=2.5$)** (fast heuristic focus)
   - **Dijkstra Shortest Path**
+  - **Bidirectional Dijkstra** (meet-in-the-middle dual frontier)
+  - **Bellman-Ford Relaxation**
+  - **Greedy Best-First Search**
   - **Constrained Pareto Label-Setting** (discovers non-dominated Cost vs. Time vs. Risk paths respecting max hops, budget, risk caps, and time windows)
 - **Operational Constraints & Gantt Schedule**:
   - Tracks arrival time, early wait buffers, service duration, departure time, time-window violations, vehicle capacity limits, max budget, and max risk caps.
 
 ### 3. Pareto Cost / Time / Risk Trade-Off Explorer
-- Adjust normalized weights ($\alpha$ Cost, $\beta$ Time, $\gamma$ Risk) interactively or inspect the automatically generated **Pareto Frontier** scatter plot—click any Pareto point to visualize its route and Gantt schedule.
+- Adjust priority presets or normalized weights ($\alpha$ Cost, $\beta$ Time, $\gamma$ Risk) interactively or inspect the automatically generated **Pareto Frontier** scatter plot—click any Pareto point to visualize its route and Gantt schedule.
 
 ---
 
 ## Included Benchmark Scenarios
 
-1. **`urban_garbage_collection` (DAA Benchmark)**: 10-node Urban Route & Risk Optimization dataset (`Depot`, `Sector A`–`I`) with exact parity to the classic C++ benchmark (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `Greedy Risk = 214`, `Simulated Annealing Risk = 210`).
-2. **`flight_corridor_network`**: 11-hub transcontinental air corridor graph (`SFO` $\rightarrow$ `JFK`) with airspace turbulence risk, cost multipliers, and turnaround windows.
-3. **`regional_supply_chain`**: 12-station autonomous fleet & drone cold-chain distribution network.
+1. **`metro_22_checkpoints` (Default)**: 22-checkpoint Mega-City logistics network combining urgent critical-care hospitals, expressway tolls, industrial port corridors, and low-risk suburbs with high cost/time/risk variability.
+2. **`continental_18_hubs`**: 18-city multi-hub transcontinental air & freight network (`SEA` $\rightarrow$ `MIA`) with 39 sparse flight corridors, storm turbulence zones, and cheap multi-hop bypasses.
+3. **`urban_garbage_collection` (DAA Benchmark)**: 10-node Urban Route & Risk Optimization dataset (`Depot`, `Sector A`–`I`) with exact parity to the classic C++ benchmark (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `Greedy Risk = 214`, `Simulated Annealing Risk = 210`).
+4. **`flight_corridor_network`**: 11-hub North America air corridor graph (`SFO` $\rightarrow$ `JFK`).
+5. **`regional_supply_chain`**: 12-station autonomous fleet & drone cold-chain distribution network.
 
 ---
 
@@ -50,6 +61,8 @@ RouteFlightPlanner/
 ├── .github/workflows/ci.yml
 ├── configs/config.yaml
 ├── data/scenarios/
+│   ├── metro_22_checkpoints.json
+│   ├── continental_18_hubs.json
 │   ├── urban_garbage_collection.json
 │   ├── flight_corridor_network.json
 │   └── regional_supply_chain.json

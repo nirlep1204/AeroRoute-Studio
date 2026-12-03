@@ -15,12 +15,19 @@ from src.schema import (
 )
 from src.solvers.pathfinding import (
     solve_astar,
+    solve_bellman_ford,
+    solve_bidirectional_search,
     solve_constrained_pareto,
     solve_dijkstra,
+    solve_greedy_best_first,
+    solve_weighted_astar,
 )
 from src.solvers.routing import (
     compute_tour_pareto_frontier,
     solve_brute_force,
+    solve_cheapest_insertion,
+    solve_edf_scheduler,
+    solve_genetic,
     solve_greedy,
     solve_nearest_neighbor,
     solve_prims_mst,
@@ -59,29 +66,53 @@ class RoutePlannerService:
                 return Scenario(**json.load(f))
         raise FileNotFoundError(f"Scenario '{target_id}' not found in {self.scenarios_dir}")
 
+    def _apply_priority_weights(self, constraints: PlanningConstraints) -> PlanningConstraints:
+        presets = self.config.solver.priority_presets
+        if constraints.priority != "custom" and constraints.priority in presets:
+            w_c, w_t, w_r = presets[constraints.priority]
+            return constraints.model_copy(
+                update={
+                    "weight_cost": float(w_c),
+                    "weight_time": float(w_t),
+                    "weight_risk": float(w_r),
+                }
+            )
+        return constraints
+
     def solve(
         self,
         scenario: Scenario,
         algorithm: str,
         constraints: Optional[PlanningConstraints] = None,
     ) -> RouteSolution:
-        cfg_constraints = constraints or PlanningConstraints(mode=scenario.default_mode)
+        cfg_constraints = self._apply_priority_weights(
+            constraints or PlanningConstraints(mode=scenario.default_mode)
+        )
         ctx = GraphContext(scenario, cfg_constraints, self.config.solver)
 
         if cfg_constraints.mode == "point_to_point":
-            if algorithm == "astar":
-                return solve_astar(ctx)
+            p2p_dispatch = {
+                "astar": solve_astar,
+                "weighted_astar": solve_weighted_astar,
+                "dijkstra": solve_dijkstra,
+                "bellman_ford": solve_bellman_ford,
+                "bidirectional": solve_bidirectional_search,
+                "greedy_best_first": solve_greedy_best_first,
+            }
             if algorithm == "pareto_constrained":
                 sol, _ = solve_constrained_pareto(ctx)
                 return sol
-            return solve_dijkstra(ctx)
+            return p2p_dispatch.get(algorithm, solve_dijkstra)(ctx)
 
         tour_dispatch = {
             "brute_force": solve_brute_force,
+            "simulated_annealing": solve_simulated_annealing,
+            "genetic": solve_genetic,
+            "cheapest_insertion": solve_cheapest_insertion,
+            "edf_scheduler": solve_edf_scheduler,
+            "greedy": solve_greedy,
             "nearest_neighbor": solve_nearest_neighbor,
             "prims_mst": solve_prims_mst,
-            "greedy": solve_greedy,
-            "simulated_annealing": solve_simulated_annealing,
         }
         solver_fn = tour_dispatch.get(algorithm, solve_simulated_annealing)
         return solver_fn(ctx)
@@ -93,36 +124,63 @@ class RoutePlannerService:
         algorithms: Optional[List[str]] = None,
         include_pareto: bool = True,
     ) -> ComparisonResponse:
-        cfg_constraints = constraints or PlanningConstraints(mode=scenario.default_mode)
+        cfg_constraints = self._apply_priority_weights(
+            constraints or PlanningConstraints(mode=scenario.default_mode)
+        )
         ctx = GraphContext(scenario, cfg_constraints, self.config.solver)
 
         solutions: List[RouteSolution] = []
         pareto_frontier: List[ParetoPoint] = []
 
         if cfg_constraints.mode == "point_to_point":
-            target_algos = algorithms or ["astar", "dijkstra", "pareto_constrained"]
+            target_algos = algorithms or [
+                "astar",
+                "dijkstra",
+                "weighted_astar",
+                "bidirectional",
+                "bellman_ford",
+                "greedy_best_first",
+                "pareto_constrained",
+            ]
+            p2p_dispatch: Dict[str, callable] = {
+                "astar": solve_astar,
+                "dijkstra": solve_dijkstra,
+                "weighted_astar": solve_weighted_astar,
+                "bidirectional": solve_bidirectional_search,
+                "bellman_ford": solve_bellman_ford,
+                "greedy_best_first": solve_greedy_best_first,
+            }
             for algo in target_algos:
-                if algo == "astar":
-                    solutions.append(solve_astar(ctx))
-                elif algo == "dijkstra":
-                    solutions.append(solve_dijkstra(ctx))
-                elif algo == "pareto_constrained":
+                if algo == "pareto_constrained":
                     sol, p_pts = solve_constrained_pareto(ctx)
                     solutions.append(sol)
                     if include_pareto:
                         pareto_frontier = p_pts
+                elif algo in p2p_dispatch:
+                    solutions.append(p2p_dispatch[algo](ctx))
         else:
-            default_algos = ["simulated_annealing", "greedy", "nearest_neighbor", "prims_mst"]
+            default_algos = [
+                "simulated_annealing",
+                "genetic",
+                "cheapest_insertion",
+                "edf_scheduler",
+                "greedy",
+                "nearest_neighbor",
+                "prims_mst",
+            ]
             if len(scenario.nodes) <= self.config.solver.brute_force_max_nodes:
                 default_algos.insert(0, "brute_force")
             target_algos = algorithms or default_algos
 
             dispatch: Dict[str, callable] = {
                 "brute_force": solve_brute_force,
+                "simulated_annealing": solve_simulated_annealing,
+                "genetic": solve_genetic,
+                "cheapest_insertion": solve_cheapest_insertion,
+                "edf_scheduler": solve_edf_scheduler,
+                "greedy": solve_greedy,
                 "nearest_neighbor": solve_nearest_neighbor,
                 "prims_mst": solve_prims_mst,
-                "greedy": solve_greedy,
-                "simulated_annealing": solve_simulated_annealing,
             }
             for algo in target_algos:
                 if algo in dispatch:
@@ -135,6 +193,7 @@ class RoutePlannerService:
         best_cost = min(feasible_sols, key=lambda s: s.total_cost).algorithm if feasible_sols else None
         best_time = min(feasible_sols, key=lambda s: s.total_time).algorithm if feasible_sols else None
         best_risk = min(feasible_sols, key=lambda s: s.cumulative_risk).algorithm if feasible_sols else None
+        recommended = min(feasible_sols, key=lambda s: s.objective_score).algorithm if feasible_sols else None
 
         summary = {
             "algorithms_evaluated": float(len(solutions)),
@@ -146,6 +205,8 @@ class RoutePlannerService:
             scenario_id=scenario.id,
             scenario_name=scenario.name,
             mode=cfg_constraints.mode,
+            priority=cfg_constraints.priority,
+            recommended_algorithm=recommended,
             distance_unit=scenario.distance_unit,
             solutions=solutions,
             pareto_frontier=pareto_frontier,

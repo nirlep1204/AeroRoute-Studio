@@ -533,6 +533,176 @@ def solve_simulated_annealing(
     )
 
 
+def solve_cheapest_insertion(
+    ctx: GraphContext,
+    override_weights: Optional[Tuple[float, float, float]] = None,
+) -> RouteSolution:
+    t0 = time.perf_counter()
+    origin = ctx.origin_idx
+    weights = override_weights or (
+        ctx.constraints.weight_cost,
+        ctx.constraints.weight_time,
+        ctx.constraints.weight_risk,
+    )
+    tables = _precompute_fast_tables(ctx)
+
+    unvisited = [i for i in range(ctx.n) if i != origin]
+    if not unvisited:
+        return _build_solution(ctx, "cheapest_insertion", "Cheapest Insertion TSP", [origin], 0.0)
+
+    furthest = max(unvisited, key=lambda idx: ctx.dist_matrix[origin][idx])
+    tour = [furthest]
+    unvisited.remove(furthest)
+
+    while unvisited:
+        best_score = float("inf")
+        best_node = unvisited[0]
+        best_pos = 0
+        for cand in unvisited:
+            for pos in range(len(tour) + 1):
+                trial = tour[:pos] + [cand] + tour[pos:]
+                score = _fast_tour_score(trial, origin, tables, ctx, weights)
+                if score < best_score:
+                    best_score = score
+                    best_node = cand
+                    best_pos = pos
+        tour.insert(best_pos, best_node)
+        unvisited.remove(best_node)
+
+    full_path = [origin, *tour, origin]
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return _build_solution(
+        ctx,
+        "cheapest_insertion",
+        "Cheapest Insertion TSP",
+        full_path,
+        elapsed_ms,
+        override_weights=weights,
+    )
+
+
+def solve_edf_scheduler(
+    ctx: GraphContext,
+    override_weights: Optional[Tuple[float, float, float]] = None,
+) -> RouteSolution:
+    t0 = time.perf_counter()
+    origin = ctx.origin_idx
+    weights = override_weights or (
+        ctx.constraints.weight_cost,
+        ctx.constraints.weight_time,
+        ctx.constraints.weight_risk,
+    )
+    others = [i for i in range(ctx.n) if i != origin]
+    others.sort(
+        key=lambda idx: (
+            ctx.nodes[idx].tw_end,
+            ctx.nodes[idx].tw_start,
+            ctx.dist_matrix[origin][idx],
+        )
+    )
+    full_path = [origin, *others, origin]
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return _build_solution(
+        ctx,
+        "edf_scheduler",
+        "Earliest Deadline First (EDF)",
+        full_path,
+        elapsed_ms,
+        override_weights=weights,
+    )
+
+
+def solve_genetic(
+    ctx: GraphContext,
+    override_weights: Optional[Tuple[float, float, float]] = None,
+) -> RouteSolution:
+    t0 = time.perf_counter()
+    s_cfg = ctx.solver_settings
+    origin = ctx.origin_idx
+    weights = override_weights or (
+        ctx.constraints.weight_cost,
+        ctx.constraints.weight_time,
+        ctx.constraints.weight_risk,
+    )
+    tables = _precompute_fast_tables(ctx)
+    base_perm = [i for i in range(ctx.n) if i != origin]
+    m = len(base_perm)
+
+    if m < 3:
+        best_path = [origin, *base_perm, origin]
+        return _build_solution(
+            ctx,
+            "genetic",
+            "Genetic Algorithm (OX1)",
+            best_path,
+            (time.perf_counter() - t0) * 1000.0,
+            override_weights=weights,
+        )
+
+    rng = random.Random(s_cfg.ga_seed)
+    pop_size = max(12, s_cfg.ga_population)
+    population: List[List[int]] = []
+
+    nn_sol = solve_nearest_neighbor(ctx, override_weights=weights)
+    population.append([ctx.id_to_idx[nid] for nid in nn_sol.path_ids[1:-1]])
+
+    edf_sol = solve_edf_scheduler(ctx, override_weights=weights)
+    population.append([ctx.id_to_idx[nid] for nid in edf_sol.path_ids[1:-1]])
+
+    while len(population) < pop_size:
+        cand = base_perm.copy()
+        rng.shuffle(cand)
+        population.append(cand)
+
+    def ox_crossover(p1: List[int], p2: List[int]) -> List[int]:
+        a, b = sorted(rng.sample(range(m), 2))
+        child = [-1] * m
+        child[a : b + 1] = p1[a : b + 1]
+        used = set(child[a : b + 1])
+        fill = [gene for gene in p2 if gene not in used]
+        f_idx = 0
+        for i in range(m):
+            if child[i] == -1:
+                child[i] = fill[f_idx]
+                f_idx += 1
+        return child
+
+    best_perm = population[0]
+    best_score = _fast_tour_score(best_perm, origin, tables, ctx, weights)
+
+    for _ in range(s_cfg.ga_generations):
+        scored = [(_fast_tour_score(ind, origin, tables, ctx, weights), ind) for ind in population]
+        scored.sort(key=lambda x: x[0])
+        if scored[0][0] < best_score:
+            best_score = scored[0][0]
+            best_perm = scored[0][1].copy()
+
+        elite_cnt = max(2, pop_size // 6)
+        next_pop = [ind.copy() for _, ind in scored[:elite_cnt]]
+        pool_limit = max(4, pop_size // 2)
+
+        while len(next_pop) < pop_size:
+            p1 = rng.choice(scored[:pool_limit])[1]
+            p2 = rng.choice(scored[:pool_limit])[1]
+            child = ox_crossover(p1, p2)
+            if rng.random() < s_cfg.ga_mutation_rate:
+                i, j = rng.sample(range(m), 2)
+                child[i], child[j] = child[j], child[i]
+            next_pop.append(child)
+        population = next_pop
+
+    best_path = [origin, *best_perm, origin]
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return _build_solution(
+        ctx,
+        "genetic",
+        "Genetic Algorithm (OX1)",
+        best_path,
+        elapsed_ms,
+        override_weights=weights,
+    )
+
+
 def compute_tour_pareto_frontier(ctx: GraphContext) -> List[ParetoPoint]:
     steps = max(3, ctx.solver_settings.pareto_weight_steps)
     candidates: List[ParetoPoint] = []

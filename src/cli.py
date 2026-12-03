@@ -42,6 +42,14 @@ def compare(
     mode: Annotated[
         Optional[str], typer.Option("--mode", "-m", help="Routing mode: tour or point_to_point")
     ] = None,
+    priority: Annotated[
+        str,
+        typer.Option(
+            "--priority",
+            "-p",
+            help="Priority: balanced, money, time, risk, efficiency, custom",
+        ),
+    ] = "balanced",
     weight_cost: Annotated[float, typer.Option("--w-cost", help="Cost weight")] = 0.0,
     weight_time: Annotated[float, typer.Option("--w-time", help="Time weight")] = 0.0,
     weight_risk: Annotated[float, typer.Option("--w-risk", help="Risk weight")] = 1.0,
@@ -65,6 +73,7 @@ def compare(
     active_mode = mode or scenario.default_mode
     constraints = PlanningConstraints(
         mode=active_mode,
+        priority=priority,
         weight_cost=weight_cost,
         weight_time=weight_time,
         weight_risk=weight_risk,

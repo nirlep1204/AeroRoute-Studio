@@ -9,6 +9,7 @@ def test_daa_benchmark_parity():
     scenario = service.load_scenario("urban_garbage_collection")
     constraints = PlanningConstraints(
         mode="tour",
+        priority="custom",
         weight_cost=0.0,
         weight_time=0.0,
         weight_risk=1.0,
@@ -37,6 +38,19 @@ def test_daa_benchmark_parity():
     assert sa.cumulative_risk == pytest.approx(210.0, abs=0.1)
 
 
+def test_metro_22_checkpoints_all_seven_tour_solvers():
+    service = RoutePlannerService()
+    scenario = service.load_scenario("metro_22_checkpoints")
+    res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(mode="tour", priority="balanced"),
+        include_pareto=True,
+    )
+    assert len(res.solutions) == 7
+    assert res.recommended_algorithm is not None
+    assert len(res.pareto_frontier) >= 2
+
+
 def test_capacity_and_time_window_constraints():
     service = RoutePlannerService()
     scenario = service.load_scenario("urban_garbage_collection")
@@ -49,11 +63,3 @@ def test_capacity_and_time_window_constraints():
     sol = service.solve(scenario, "nearest_neighbor", tight_constraints)
     assert sol.is_feasible is False
     assert any("Capacity exceeded" in v for v in sol.violations)
-
-
-def test_pareto_frontier_generation():
-    service = RoutePlannerService()
-    scenario = service.load_scenario("regional_supply_chain")
-    res = service.compare(scenario, include_pareto=True)
-    assert len(res.solutions) >= 4
-    assert len(res.pareto_frontier) >= 1

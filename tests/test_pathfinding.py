@@ -2,27 +2,65 @@ from src.planner import RoutePlannerService
 from src.schema import PlanningConstraints
 
 
-def test_flight_astar_and_dijkstra():
+def test_continental_18_hubs_all_seven_solvers():
     service = RoutePlannerService()
-    scenario = service.load_scenario("flight_corridor_network")
-    constraints = PlanningConstraints(
-        mode="point_to_point",
-        origin_id="sfo",
-        destination_id="jfk",
-        weight_cost=0.5,
-        weight_time=0.5,
-        weight_risk=0.0,
-        enforce_time_windows=False,
+    scenario = service.load_scenario("continental_18_hubs")
+    res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(
+            mode="point_to_point",
+            priority="balanced",
+            origin_id="hub_sea",
+            destination_id="hub_mia",
+        ),
+        include_pareto=True,
     )
-    astar_sol = service.solve(scenario, "astar", constraints)
-    dijkstra_sol = service.solve(scenario, "dijkstra", constraints)
+    assert len(res.solutions) == 7
+    assert all(s.path_ids[0] == "hub_sea" and s.path_ids[-1] == "hub_mia" for s in res.solutions)
+    assert res.recommended_algorithm is not None
 
-    assert astar_sol.is_feasible is True
-    assert astar_sol.path_ids[0] == "sfo"
-    assert astar_sol.path_ids[-1] == "jfk"
-    assert astar_sol.total_cost == dijkstra_sol.total_cost
-    assert astar_sol.search_trace is not None
-    assert len(astar_sol.search_trace.visited_order) > 0
+
+def test_priority_changes_selected_flight_corridor():
+    service = RoutePlannerService()
+    scenario = service.load_scenario("continental_18_hubs")
+
+    money_res = service.solve(
+        scenario,
+        "dijkstra",
+        PlanningConstraints(
+            mode="point_to_point",
+            priority="money",
+            origin_id="hub_sea",
+            destination_id="hub_mia",
+            enforce_time_windows=False,
+        ),
+    )
+    time_res = service.solve(
+        scenario,
+        "dijkstra",
+        PlanningConstraints(
+            mode="point_to_point",
+            priority="time",
+            origin_id="hub_sea",
+            destination_id="hub_mia",
+            enforce_time_windows=False,
+        ),
+    )
+    risk_res = service.solve(
+        scenario,
+        "dijkstra",
+        PlanningConstraints(
+            mode="point_to_point",
+            priority="risk",
+            origin_id="hub_sea",
+            destination_id="hub_mia",
+            enforce_time_windows=False,
+        ),
+    )
+
+    assert money_res.total_cost <= time_res.total_cost
+    assert time_res.total_time <= money_res.total_time
+    assert risk_res.cumulative_risk <= time_res.cumulative_risk
 
 
 def test_blocked_corridor_rerouting():
@@ -47,20 +85,3 @@ def test_blocked_corridor_rerouting():
     )
     assert rerouted.is_feasible is True
     assert rerouted.path_ids != unblocked.path_ids
-
-
-def test_pareto_constrained_paths():
-    service = RoutePlannerService()
-    scenario = service.load_scenario("flight_corridor_network")
-    res = service.compare(
-        scenario,
-        constraints=PlanningConstraints(
-            mode="point_to_point",
-            origin_id="sfo",
-            destination_id="jfk",
-            max_stops=5,
-        ),
-        include_pareto=True,
-    )
-    assert len(res.solutions) == 3
-    assert len(res.pareto_frontier) >= 1

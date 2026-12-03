@@ -30,6 +30,7 @@ class Scenario(BaseModel):
     domain: str = "logistics"
     description: str = ""
     default_mode: Literal["tour", "point_to_point"] = "tour"
+    allow_implicit_edges: bool = True
     origin_id: str
     destination_id: str
     vehicle_speed: float = 4.0
@@ -43,6 +44,7 @@ class Scenario(BaseModel):
 
 class PlanningConstraints(BaseModel):
     mode: Literal["tour", "point_to_point"] = "tour"
+    priority: Literal["balanced", "money", "time", "risk", "efficiency", "custom"] = "balanced"
     origin_id: Optional[str] = None
     destination_id: Optional[str] = None
     vehicle_speed: Optional[float] = None
@@ -150,6 +152,8 @@ class ComparisonResponse(BaseModel):
     scenario_id: str
     scenario_name: str
     mode: str
+    priority: str = "balanced"
+    recommended_algorithm: Optional[str] = None
     distance_unit: str
     solutions: List[RouteSolution]
     pareto_frontier: List[ParetoPoint] = Field(default_factory=list)

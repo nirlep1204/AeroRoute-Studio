@@ -132,14 +132,22 @@
 
         <section class="space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8490a3]">Objective Weights</span>
-            <span class="text-[10px] font-mono text-[#647084]">α + β + γ</span>
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8490a3]">Optimization Priority</span>
+            <span class="text-[10px] font-mono text-[#647084]">Criteria</span>
           </div>
+          <select id="prioritySelect" class="w-full bg-[#0a0c10] border hairline rounded px-2.5 py-1.5 text-xs font-medium text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
+            <option value="balanced">Balanced (Cost · Time · Risk)</option>
+            <option value="money">Minimize Cost / Money ($)</option>
+            <option value="time">Fastest Schedule / Time (hr)</option>
+            <option value="risk">Minimum Risk / Hazard Exposure</option>
+            <option value="efficiency">Fuel & Time Efficiency</option>
+            <option value="custom">Custom Slider Weights</option>
+          </select>
           <div class="grid grid-cols-2 gap-1">
-            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0,0,1">DAA Pure Risk</button>
-            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0.34,0.33,0.33">Balanced</button>
-            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="1,0,0">Min Cost</button>
-            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0,1,0">Min Time</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-priority="money" data-w="1,0,0">Money First</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-priority="time" data-w="0,1,0">Time First</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-priority="risk" data-w="0,0,1">Safety First</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-priority="balanced" data-w="0.34,0.33,0.33">Balanced</button>
           </div>
           <div class="space-y-2 pt-1">
             <div>
@@ -358,8 +366,10 @@
       scenario: null,
       comparison: null,
       activeSolution: null,
+      manualAlgoLock: false,
       mstSolution: null,
       mode: 'tour',
+      priority: 'balanced',
       tool: 'select',
       blockedEdges: [],
       blockPendingNodeId: null,
@@ -443,6 +453,7 @@
       const stopsVal = parseInt(document.getElementById('inpMaxStops').value, 10);
       return {
         mode: state.mode,
+        priority: state.priority,
         origin_id: document.getElementById('originSelect').value,
         destination_id: document.getElementById('destSelect').value,
         vehicle_speed: parseFloat(document.getElementById('inpSpeed').value) || 4.0,
@@ -475,10 +486,11 @@
       state.comparison = await resp.json();
       state.mstSolution = state.comparison.solutions.find(s => s.mst_edges && s.mst_edges.length) || null;
 
-      const prevAlgo = state.activeSolution ? state.activeSolution.algorithm : null;
-      const matched = state.comparison.solutions.find(s => s.algorithm === prevAlgo);
+      const prevAlgo = state.manualAlgoLock && state.activeSolution ? state.activeSolution.algorithm : null;
+      const matched = prevAlgo ? state.comparison.solutions.find(s => s.algorithm === prevAlgo) : null;
+      const rec = state.comparison.solutions.find(s => s.algorithm === state.comparison.recommended_algorithm);
       const feasible = state.comparison.solutions.filter(s => s.is_feasible);
-      state.activeSolution = matched || feasible[0] || state.comparison.solutions[0] || null;
+      state.activeSolution = matched || rec || feasible[0] || state.comparison.solutions[0] || null;
 
       renderComparisonTable();
       updateKPIs();
@@ -519,12 +531,25 @@
 
       state.comparison.solutions.forEach(sol => {
         const isActive = state.activeSolution && state.activeSolution.algorithm === sol.algorithm;
+        const isRec = state.comparison.recommended_algorithm === sol.algorithm;
+        const isMinCost = state.comparison.best_by_cost === sol.algorithm;
+        const isMinTime = state.comparison.best_by_time === sol.algorithm;
+        const isMinRisk = state.comparison.best_by_risk === sol.algorithm;
+        const exploredCount = sol.search_trace ? sol.search_trace.visited_order.length : 0;
+
+        const badges = [];
+        if (isRec) badges.push(`<span class="ml-1.5 px-1.5 py-0.2 rounded-sm text-[9px] font-mono bg-[#193258] text-[#58a6ff] border border-[#2f81f7]/40">BEST (${state.priority.toUpperCase()})</span>`);
+        if (isMinCost) badges.push(`<span class="ml-1 px-1 py-0.2 rounded-sm text-[9px] font-mono text-[#d29922] bg-[#2a2112]">MIN $</span>`);
+        if (isMinTime) badges.push(`<span class="ml-1 px-1 py-0.2 rounded-sm text-[9px] font-mono text-[#3fb950] bg-[#13291d]">FASTEST</span>`);
+        if (isMinRisk) badges.push(`<span class="ml-1 px-1 py-0.2 rounded-sm text-[9px] font-mono text-[#f85149] bg-[#2b1418]">SAFEST</span>`);
+        if (sol.mst_total_cost !== null) badges.push(`<span class="ml-1 text-[10px] font-mono text-[#3fb950]">[MST ${sol.mst_total_cost.toFixed(1)}]</span>`);
+        if (exploredCount > 0) badges.push(`<span class="ml-1 text-[10px] font-mono text-[#8490a3]">[${exploredCount} exp]</span>`);
+
         const tr = document.createElement('tr');
         tr.className = `cursor-pointer transition ${isActive ? 'bg-[#192334]' : 'hover:bg-[#161b24]'}`;
         tr.innerHTML = `
           <td class="py-1.5 px-2.5 font-medium ${isActive ? 'text-[#58a6ff]' : 'text-[#eef2f6]'}">
-            ${sol.display_name}
-            ${sol.mst_total_cost !== null ? `<span class="ml-1.5 text-[10px] font-mono text-[#3fb950]">[MST ${sol.mst_total_cost.toFixed(2)}]</span>` : ''}
+            ${sol.display_name}${badges.join('')}
           </td>
           <td class="py-1.5 px-2.5 text-right font-mono text-[#c9d1d9]">${sol.total_distance.toFixed(3)}</td>
           <td class="py-1.5 px-2.5 text-right font-mono text-[#3fb950]">${sol.total_time.toFixed(2)}</td>
@@ -538,6 +563,7 @@
           <td class="py-1.5 px-2.5 text-right font-mono text-[#647084]">${sol.runtime_ms.toFixed(2)} ms</td>
         `;
         tr.addEventListener('click', () => {
+          state.manualAlgoLock = true;
           state.activeSolution = sol;
           state.animProgress = 0;
           renderComparisonTable();
@@ -1150,11 +1176,36 @@
       }
     }
 
-    document.getElementById('scenarioSelect').addEventListener('change', e => loadScenario(e.target.value));
-    document.getElementById('btnModeTour').addEventListener('click', () => { state.mode = 'tour'; updateModeButtons(); runComparison(); });
-    document.getElementById('btnModeP2P').addEventListener('click', () => { state.mode = 'point_to_point'; updateModeButtons(); runComparison(); });
+    const PRIORITY_WEIGHTS = {
+      balanced: [0.34, 0.33, 0.33],
+      money: [1.0, 0.0, 0.0],
+      time: [0.0, 1.0, 0.0],
+      risk: [0.0, 0.0, 1.0],
+      efficiency: [0.55, 0.35, 0.10]
+    };
+
+    function applyPriority(priorityKey) {
+      state.priority = priorityKey;
+      state.manualAlgoLock = false;
+      document.getElementById('prioritySelect').value = priorityKey;
+      if (PRIORITY_WEIGHTS[priorityKey]) {
+        const [wc, wt, wr] = PRIORITY_WEIGHTS[priorityKey];
+        document.getElementById('wCost').value = wc;
+        document.getElementById('wTime').value = wt;
+        document.getElementById('wRisk').value = wr;
+        document.getElementById('lblWCost').textContent = wc.toFixed(2);
+        document.getElementById('lblWTime').textContent = wt.toFixed(2);
+        document.getElementById('lblWRisk').textContent = wr.toFixed(2);
+      }
+      runComparison();
+    }
+
+    document.getElementById('prioritySelect').addEventListener('change', e => applyPriority(e.target.value));
+    document.getElementById('scenarioSelect').addEventListener('change', e => { state.manualAlgoLock = false; loadScenario(e.target.value); });
+    document.getElementById('btnModeTour').addEventListener('click', () => { state.mode = 'tour'; state.manualAlgoLock = false; updateModeButtons(); runComparison(); });
+    document.getElementById('btnModeP2P').addEventListener('click', () => { state.mode = 'point_to_point'; state.manualAlgoLock = false; updateModeButtons(); runComparison(); });
     document.getElementById('btnRunSolve').addEventListener('click', runComparison);
-    document.getElementById('btnResetScenario').addEventListener('click', () => loadScenario(state.scenario.id));
+    document.getElementById('btnResetScenario').addEventListener('click', () => { state.manualAlgoLock = false; loadScenario(state.scenario.id); });
     document.getElementById('btnFitView').addEventListener('click', fitView);
     document.getElementById('btnZoomIn').addEventListener('click', () => { state.cam.scale = Math.min(200, state.cam.scale * 1.2); });
     document.getElementById('btnZoomOut').addEventListener('click', () => { state.cam.scale = Math.max(12, state.cam.scale / 1.2); });
@@ -1168,22 +1219,16 @@
     ['wCost', 'wTime', 'wRisk'].forEach(id => {
       const el = document.getElementById(id);
       el.addEventListener('input', () => {
+        state.priority = 'custom';
+        state.manualAlgoLock = false;
+        document.getElementById('prioritySelect').value = 'custom';
         document.getElementById('lbl' + id.charAt(0).toUpperCase() + id.slice(1)).textContent = parseFloat(el.value).toFixed(2);
       });
       el.addEventListener('change', runComparison);
     });
 
     document.querySelectorAll('.preset-w').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const [wc, wt, wr] = btn.dataset.w.split(',').map(Number);
-        document.getElementById('wCost').value = wc;
-        document.getElementById('wTime').value = wt;
-        document.getElementById('wRisk').value = wr;
-        document.getElementById('lblWCost').textContent = wc.toFixed(2);
-        document.getElementById('lblWTime').textContent = wt.toFixed(2);
-        document.getElementById('lblWRisk').textContent = wr.toFixed(2);
-        runComparison();
-      });
+      btn.addEventListener('click', () => applyPriority(btn.dataset.priority));
     });
 
     ['originSelect', 'destSelect', 'inpSpeed', 'inpStartTime', 'inpCapacity', 'inpBudget', 'inpMaxRisk', 'inpMaxStops', 'chkTimeWindows', 'chkCapacity'].forEach(id => {

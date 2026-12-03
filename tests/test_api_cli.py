@@ -29,7 +29,7 @@ def test_api_endpoints():
 def test_cli_commands():
     ver = runner.invoke(cli_app, ["version"])
     assert ver.exit_code == 0
-    assert "Route & Flight Logistics Planner" in ver.stdout
+    assert "AeroRoute Studio" in ver.stdout
 
     sc = runner.invoke(cli_app, ["scenarios"])
     assert sc.exit_code == 0

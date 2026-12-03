@@ -4,6 +4,7 @@
   "domain": "aviation",
   "description": "Multi-hub flight routing network with airspace turbulence zones, fuel cost multipliers, layover turnarounds, and departure windows.",
   "default_mode": "point_to_point",
+  "allow_implicit_edges": false,
   "origin_id": "sfo",
   "destination_id": "jfk",
   "vehicle_speed": 8.5,
