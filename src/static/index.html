@@ -87,7 +87,7 @@
       </div>
     </div>
 
-    <div class="hidden xl:flex items-center gap-5 font-mono text-xs tabular border-x hairline px-5 h-full">
+    <div class="flex items-center gap-3 md:gap-4 font-mono text-xs tabular border-x hairline px-3 md:px-4 h-full shrink-0">
       <div class="flex items-baseline gap-1.5">
         <span class="text-[10px] uppercase text-[#647084]">Dist</span>
         <span id="kpiDistance" class="font-semibold text-[#eef2f6]">—</span>
@@ -296,7 +296,7 @@
         <div id="canvasTooltip" class="hidden pointer-events-none absolute z-20 bg-[#101319] border hairline rounded px-2.5 py-2 text-[11px]"></div>
       </div>
 
-      <div class="h-[255px] shrink-0 bg-[#101319] border-t hairline flex flex-col min-h-0">
+      <div class="h-[285px] shrink-0 bg-[#101319] border-t hairline flex flex-col min-h-0">
         <div class="h-9 shrink-0 px-3 border-b hairline flex items-center justify-between gap-4">
           <div class="flex items-center gap-1">
             <button class="tab-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white" data-tab="tabCompare">Solver Benchmarks</button>
@@ -392,12 +392,22 @@
     const tooltip = document.getElementById('canvasTooltip');
 
     async function init() {
-      const resp = await fetch('/api/v1/scenarios');
-      state.scenarios = await resp.json();
+      const [scResp, cfgResp] = await Promise.all([
+        fetch('/api/v1/scenarios'),
+        fetch('/api/v1/config')
+      ]);
+      state.scenarios = await scResp.json();
+      const cfg = cfgResp.ok ? await cfgResp.json() : null;
+      const defaultId = cfg?.app?.default_scenario;
+
       const sel = document.getElementById('scenarioSelect');
       sel.innerHTML = '';
       state.scenarios.forEach(sc => sel.appendChild(new Option(sc.name, sc.id)));
-      if (state.scenarios.length) loadScenario(state.scenarios[0].id);
+      const initial = state.scenarios.find(s => s.id === defaultId) || state.scenarios[0];
+      if (initial) {
+        sel.value = initial.id;
+        loadScenario(initial.id);
+      }
       setupCanvasEvents();
       requestAnimationFrame(renderLoop);
     }
@@ -473,29 +483,42 @@
 
     async function runComparison() {
       if (!state.scenario) return;
-      const resp = await fetch('/api/v1/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scenario: state.scenario,
-          constraints: buildConstraints(),
-          include_pareto: true
-        })
-      });
-      if (!resp.ok) return;
-      state.comparison = await resp.json();
-      state.mstSolution = state.comparison.solutions.find(s => s.mst_edges && s.mst_edges.length) || null;
+      const solveBtn = document.getElementById('btnRunSolve');
+      const statusEl = document.getElementById('kpiStatus');
+      solveBtn.textContent = 'Solving...';
+      solveBtn.disabled = true;
+      statusEl.textContent = 'RUN';
+      try {
+        const resp = await fetch('/api/v1/compare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scenario: state.scenario,
+            constraints: buildConstraints(),
+            include_pareto: true
+          })
+        });
+        if (!resp.ok) {
+          statusEl.textContent = 'ERR';
+          return;
+        }
+        state.comparison = await resp.json();
+        state.mstSolution = state.comparison.solutions.find(s => s.mst_edges && s.mst_edges.length) || null;
 
-      const prevAlgo = state.manualAlgoLock && state.activeSolution ? state.activeSolution.algorithm : null;
-      const matched = prevAlgo ? state.comparison.solutions.find(s => s.algorithm === prevAlgo) : null;
-      const rec = state.comparison.solutions.find(s => s.algorithm === state.comparison.recommended_algorithm);
-      const feasible = state.comparison.solutions.filter(s => s.is_feasible);
-      state.activeSolution = matched || rec || feasible[0] || state.comparison.solutions[0] || null;
+        const prevAlgo = state.manualAlgoLock && state.activeSolution ? state.activeSolution.algorithm : null;
+        const matched = prevAlgo ? state.comparison.solutions.find(s => s.algorithm === prevAlgo) : null;
+        const rec = state.comparison.solutions.find(s => s.algorithm === state.comparison.recommended_algorithm);
+        const feasible = state.comparison.solutions.filter(s => s.is_feasible);
+        state.activeSolution = matched || rec || feasible[0] || state.comparison.solutions[0] || null;
 
-      renderComparisonTable();
-      updateKPIs();
-      renderGantt();
-      drawParetoChart();
+        renderComparisonTable();
+        updateKPIs();
+        renderGantt();
+        drawParetoChart();
+      } finally {
+        solveBtn.textContent = 'Solve';
+        solveBtn.disabled = false;
+      }
     }
 
     function updateKPIs() {
@@ -1260,7 +1283,7 @@
         btn.className = 'tab-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white';
         document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
         document.getElementById(btn.dataset.tab).classList.remove('hidden');
-        if (btn.dataset.tab === 'tabPareto') drawParetoChart();
+        if (btn.dataset.tab === 'tabPareto') setTimeout(() => drawParetoChart(), 15);
       });
     });
 

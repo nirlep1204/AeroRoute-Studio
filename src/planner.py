@@ -53,6 +53,8 @@ class RoutePlannerService:
                 scenarios.append(Scenario(**data))
             except Exception as exc:
                 logger.warning(f"Skipping invalid scenario {file_path.name}: {exc}")
+        default_id = self.config.app.default_scenario
+        scenarios.sort(key=lambda s: (0 if s.id == default_id else 1, -len(s.nodes), s.name))
         return scenarios
 
     def load_scenario(self, scenario_id: Optional[str] = None) -> Scenario:
