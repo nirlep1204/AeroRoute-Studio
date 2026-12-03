@@ -1,331 +1,356 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AeroRoute Studio — CS248 Route, Flight & Logistics Planner</title>
+  <title>AeroRoute — Route, Flight & Logistics Workbench</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
-      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
+            sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
           },
         }
       }
     }
   </script>
   <style>
-    body { background: #050811; color: #e2e8f0; }
-    .panel { background: rgba(11, 17, 32, 0.92); border: 1px solid rgba(51, 65, 85, 0.65); }
-    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-    .custom-scroll::-webkit-scrollbar-track { background: #090e1c; }
-    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
-    input[type="range"] { accent-color: #38bdf8; }
+    :root {
+      --bg-app: #0a0c10;
+      --bg-panel: #101319;
+      --bg-elevated: #161b24;
+      --border-hairline: #232a36;
+      --text-primary: #eef2f6;
+      --text-muted: #8490a3;
+      --accent: #2f81f7;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hairline { border-color: var(--border-hairline); }
+    .scroll-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #2d3646; border-radius: 3px; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 3px;
+      background: #28303f;
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      background: #e2e8f0;
+      border: 1px solid #0a0c10;
+      cursor: pointer;
+    }
     canvas { display: block; }
   </style>
 </head>
-<body class="min-h-screen font-sans antialiased selection:bg-sky-500 selection:text-white">
+<body class="font-sans text-[13px] antialiased flex flex-col h-screen select-none">
 
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070b16]/90 backdrop-blur-xl px-5 py-3">
-    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="h-10 w-10 rounded-xl bg-gradient-to-br from-sky-500 via-indigo-500 to-emerald-400 p-[2px] shadow-lg shadow-sky-900/30">
-          <div class="h-full w-full bg-[#070b16] rounded-[10px] flex items-center justify-center text-sky-400 font-mono font-bold text-sm">
-            CS
-          </div>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-extrabold tracking-tight text-white">AeroRoute Studio</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">CS248 Graphics + DAA</span>
-          </div>
-          <p class="text-[11px] text-slate-400">Interactive Multi-Objective Pathfinding • Constrained Scheduling • Pareto Trade-Offs</p>
-        </div>
+  <header class="h-12 shrink-0 bg-[#101319] border-b hairline px-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <svg class="w-4 h-4 text-[#2f81f7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 17l6-6 4 4 8-8" />
+          <circle cx="3" cy="17" r="2" fill="currentColor" />
+          <circle cx="21" cy="7" r="2" fill="currentColor" />
+        </svg>
+        <span class="font-semibold tracking-tight text-sm text-[#eef2f6]">AeroRoute</span>
+        <span class="text-[11px] font-mono text-[#647084] border-l hairline pl-2">CS248 Workbench</span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5">
-        <select id="scenarioSelect" class="bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-100 rounded-lg px-3 py-2 focus:outline-none focus:border-sky-500"></select>
+      <select id="scenarioSelect" class="bg-[#0a0c10] border hairline text-xs font-medium text-[#eef2f6] rounded px-2.5 py-1 focus:outline-none focus:border-[#2f81f7] max-w-[260px] truncate"></select>
 
-        <div class="flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5 text-xs font-semibold">
-          <button id="btnModeTour" class="px-3 py-1.5 rounded-md bg-sky-600 text-white transition">Multi-Stop Tour</button>
-          <button id="btnModeP2P" class="px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition">Point-to-Point</button>
-        </div>
-
-        <button id="btnRunSolve" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 shadow-md shadow-sky-950/60 transition flex items-center gap-1.5">
-          <span>Recompute All</span>
-        </button>
-
-        <button id="btnResetScenario" class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
-          Reset Map
-        </button>
+      <div class="flex items-center bg-[#0a0c10] border hairline rounded p-0.5 text-[11px] font-medium">
+        <button id="btnModeTour" class="px-2.5 py-0.5 rounded-sm bg-[#232a36] text-white transition">Multi-Stop Tour</button>
+        <button id="btnModeP2P" class="px-2.5 py-0.5 rounded-sm text-[#8490a3] hover:text-white transition">Corridor (A*)</button>
       </div>
+    </div>
+
+    <div class="hidden xl:flex items-center gap-5 font-mono text-xs tabular border-x hairline px-5 h-full">
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-[10px] uppercase text-[#647084]">Dist</span>
+        <span id="kpiDistance" class="font-semibold text-[#eef2f6]">—</span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-[10px] uppercase text-[#647084]">Time</span>
+        <span id="kpiTime" class="font-semibold text-[#3fb950]">—</span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-[10px] uppercase text-[#647084]">Cost</span>
+        <span id="kpiCost" class="font-semibold text-[#d29922]">—</span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-[10px] uppercase text-[#647084]">Risk</span>
+        <span id="kpiRisk" class="font-semibold text-[#f85149]">—</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="kpiStatus" class="px-1.5 py-0.5 rounded-sm text-[10px] font-semibold bg-[#161b24] text-[#8490a3]">READY</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btnRunSolve" class="px-3 py-1 rounded text-xs font-medium bg-[#2f81f7] hover:bg-[#388bfd] text-white transition">
+        Solve
+      </button>
+      <button id="btnResetScenario" class="px-2.5 py-1 rounded text-xs font-medium bg-[#161b24] hover:bg-[#1f2633] text-[#c9d1d9] border hairline transition">
+        Reset
+      </button>
+      <button id="btnExportCSV" class="px-2.5 py-1 rounded text-xs font-medium bg-[#161b24] hover:bg-[#1f2633] text-[#c9d1d9] border hairline transition">
+        CSV
+      </button>
+      <button id="btnExportJSON" class="px-2.5 py-1 rounded text-xs font-medium bg-[#161b24] hover:bg-[#1f2633] text-[#c9d1d9] border hairline transition">
+        JSON
+      </button>
     </div>
   </header>
 
-  <main class="max-w-[1600px] mx-auto px-5 py-5 space-y-5">
+  <div class="flex-1 flex min-h-0 overflow-hidden">
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Active Solver</span>
-        <span id="kpiAlgo" class="text-sm font-bold text-sky-400 font-mono truncate block mt-1">-</span>
-      </div>
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Total Distance</span>
-        <span id="kpiDistance" class="text-xl font-extrabold text-white font-mono mt-0.5 block">0.00</span>
-      </div>
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Total Time</span>
-        <span id="kpiTime" class="text-xl font-extrabold text-emerald-400 font-mono mt-0.5 block">0.00 h</span>
-      </div>
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Total Cost</span>
-        <span id="kpiCost" class="text-xl font-extrabold text-amber-400 font-mono mt-0.5 block">$0.00</span>
-      </div>
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Cumulative Risk</span>
-        <span id="kpiRisk" class="text-xl font-extrabold text-rose-400 font-mono mt-0.5 block">0</span>
-      </div>
-      <div class="panel rounded-xl p-3.5">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Constraints</span>
-        <div id="kpiStatus" class="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-bold bg-slate-800 text-slate-300">-</div>
-      </div>
-    </div>
+    <aside class="w-[280px] shrink-0 bg-[#101319] border-r hairline flex flex-col min-h-0">
+      <div class="flex-1 overflow-y-auto scroll-thin p-3.5 space-y-4">
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-
-      <aside class="lg:col-span-3 panel rounded-2xl p-4 space-y-5">
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Cost / Time / Risk Trade-Off</h2>
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8490a3]">Objective Weights</span>
+            <span class="text-[10px] font-mono text-[#647084]">α + β + γ</span>
           </div>
-          <div class="grid grid-cols-2 gap-1.5 mb-3">
-            <button class="preset-w px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200" data-w="0,0,1">DAA Pure Risk</button>
-            <button class="preset-w px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200" data-w="0.34,0.33,0.33">Balanced Pareto</button>
-            <button class="preset-w px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200" data-w="1,0,0">Min Cost / Dist</button>
-            <button class="preset-w px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200" data-w="0,1,0">Min Time</button>
+          <div class="grid grid-cols-2 gap-1">
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0,0,1">DAA Pure Risk</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0.34,0.33,0.33">Balanced</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="1,0,0">Min Cost</button>
+            <button class="preset-w px-2 py-1 rounded text-[11px] font-medium bg-[#161b24] hover:bg-[#1f2633] border hairline text-[#c9d1d9] text-left" data-w="0,1,0">Min Time</button>
           </div>
-          <div class="space-y-3">
+          <div class="space-y-2 pt-1">
             <div>
               <div class="flex justify-between text-[11px] mb-1">
-                <span class="text-amber-300 font-semibold">Cost / Distance Weight</span>
-                <span id="lblWCost" class="font-mono text-slate-300">0.34</span>
+                <span class="text-[#c9d1d9]">Cost / Distance</span>
+                <span id="lblWCost" class="font-mono tabular text-[#d29922]">0.34</span>
               </div>
-              <input id="wCost" type="range" min="0" max="1" step="0.01" value="0.34" class="w-full cursor-pointer">
+              <input id="wCost" type="range" min="0" max="1" step="0.01" value="0.34" class="w-full">
             </div>
             <div>
               <div class="flex justify-between text-[11px] mb-1">
-                <span class="text-emerald-300 font-semibold">Time Schedule Weight</span>
-                <span id="lblWTime" class="font-mono text-slate-300">0.33</span>
+                <span class="text-[#c9d1d9]">Schedule Time</span>
+                <span id="lblWTime" class="font-mono tabular text-[#3fb950]">0.33</span>
               </div>
-              <input id="wTime" type="range" min="0" max="1" step="0.01" value="0.33" class="w-full cursor-pointer">
+              <input id="wTime" type="range" min="0" max="1" step="0.01" value="0.33" class="w-full">
             </div>
             <div>
               <div class="flex justify-between text-[11px] mb-1">
-                <span class="text-rose-300 font-semibold">Risk Exposure Weight</span>
-                <span id="lblWRisk" class="font-mono text-slate-300">0.33</span>
+                <span class="text-[#c9d1d9]">Risk Exposure</span>
+                <span id="lblWRisk" class="font-mono tabular text-[#f85149]">0.33</span>
               </div>
-              <input id="wRisk" type="range" min="0" max="1" step="0.01" value="0.33" class="w-full cursor-pointer">
+              <input id="wRisk" type="range" min="0" max="1" step="0.01" value="0.33" class="w-full">
             </div>
           </div>
-        </div>
+        </section>
 
-        <hr class="border-slate-800">
+        <div class="border-t hairline"></div>
 
-        <div class="space-y-3">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Routing & Fleet Constraints</h2>
+        <section class="space-y-2.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8490a3] block">Constraints</span>
 
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Origin Hub</label>
-              <select id="originSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200"></select>
+              <label class="text-[10px] text-[#647084] block mb-0.5">Origin</label>
+              <select id="originSelect" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]"></select>
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Destination</label>
-              <select id="destSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200"></select>
+              <label class="text-[10px] text-[#647084] block mb-0.5">Destination</label>
+              <select id="destSelect" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]"></select>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Speed (u/h)</label>
-              <input id="inpSpeed" type="number" step="0.5" min="0.5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Speed (u/h)</label>
+              <input id="inpSpeed" type="number" step="0.5" min="0.5" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Start Hour</label>
-              <input id="inpStartTime" type="number" step="0.5" min="0" max="23" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Start Hour</label>
+              <input id="inpStartTime" type="number" step="0.5" min="0" max="23" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Capacity Limit</label>
-              <input id="inpCapacity" type="number" step="5" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Capacity</label>
+              <input id="inpCapacity" type="number" step="5" min="1" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Max Budget ($)</label>
-              <input id="inpBudget" type="number" step="50" placeholder="None" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Max Budget</label>
+              <input id="inpBudget" type="number" step="50" placeholder="—" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Max Risk Cap</label>
-              <input id="inpMaxRisk" type="number" step="10" placeholder="None" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Max Risk</label>
+              <input id="inpMaxRisk" type="number" step="10" placeholder="—" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 uppercase font-semibold block mb-1">Max Stops</label>
-              <input id="inpMaxStops" type="number" step="1" min="1" placeholder="Auto" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+              <label class="text-[10px] text-[#647084] block mb-0.5">Max Stops</label>
+              <input id="inpMaxStops" type="number" step="1" min="1" placeholder="Auto" class="w-full bg-[#0a0c10] border hairline rounded px-2 py-1 text-xs font-mono tabular text-[#eef2f6] focus:outline-none focus:border-[#2f81f7]">
             </div>
           </div>
 
-          <div class="space-y-1.5 pt-1">
-            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input id="chkTimeWindows" type="checkbox" checked class="rounded border-slate-600 bg-slate-900 accent-sky-500">
-              <span>Enforce Time Windows</span>
+          <div class="space-y-1.5 pt-1 text-xs text-[#c9d1d9]">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkTimeWindows" type="checkbox" checked class="accent-[#2f81f7]">
+              <span>Enforce time windows</span>
             </label>
-            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input id="chkCapacity" type="checkbox" checked class="rounded border-slate-600 bg-slate-900 accent-sky-500">
-              <span>Enforce Vehicle / Payload Capacity</span>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkCapacity" type="checkbox" checked class="accent-[#2f81f7]">
+              <span>Enforce vehicle capacity</span>
             </label>
           </div>
+        </section>
+
+        <div class="border-t hairline"></div>
+
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8490a3]">Blocked Corridors</span>
+            <button id="btnClearBlocked" class="text-[11px] text-[#2f81f7] hover:underline">Clear</button>
+          </div>
+          <div id="blockedList" class="text-[11px] text-[#647084] space-y-1">
+            No blocked edges.
+          </div>
+        </section>
+
+        <div id="violationsPanel" class="hidden bg-[#2b1418] border border-[#f85149]/40 rounded p-2.5 space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-[#f85149]">Constraint Violations</div>
+          <ul id="violationsList" class="text-[11px] text-[#ffdcd7] space-y-0.5 list-disc pl-3.5"></ul>
         </div>
 
-        <hr class="border-slate-800">
+      </div>
+      <div class="px-3.5 py-2 border-t hairline text-[11px] font-mono text-[#647084] flex items-center justify-between">
+        <span id="kpiAlgo" class="truncate text-[#c9d1d9]">—</span>
+        <span id="hudNodeCount" class="shrink-0">0 nodes</span>
+      </div>
+    </aside>
 
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Blocked Corridors</h2>
-            <button id="btnClearBlocked" class="text-[10px] text-sky-400 hover:underline">Clear All</button>
-          </div>
-          <div id="blockedList" class="text-[11px] text-slate-400 space-y-1 max-h-24 overflow-y-auto custom-scroll">
-            None active. Use "Block Corridor" tool to close edges.
-          </div>
+    <div class="flex-1 flex flex-col min-w-0 min-h-0">
+
+      <div class="flex-1 relative bg-[#07090d] min-h-0 overflow-hidden">
+        <canvas id="mapCanvas" class="w-full h-full cursor-crosshair"></canvas>
+
+        <div class="absolute top-3 left-3 flex items-center gap-1 bg-[#101319]/95 border hairline rounded p-1">
+          <button class="tool-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white" data-tool="select" title="Drag nodes or pan map">Move / Pan</button>
+          <button class="tool-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white" data-tool="add" title="Click empty space to add waypoint">Add Node</button>
+          <button class="tool-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white" data-tool="block" title="Click two nodes to close corridor">Block Edge</button>
         </div>
 
-        <div id="violationsPanel" class="hidden bg-rose-950/30 border border-rose-500/40 rounded-xl p-3 space-y-1">
-          <div class="text-[11px] font-bold text-rose-300 uppercase">Constraint Violations</div>
-          <ul id="violationsList" class="text-[11px] text-rose-200 space-y-0.5 list-disc pl-4"></ul>
-        </div>
-      </aside>
-
-      <section class="lg:col-span-9 space-y-5">
-
-        <div class="panel rounded-2xl p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button class="tool-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white" data-tool="select">Move / Pan</button>
-              <button class="tool-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-tool="add">Add Node</button>
-              <button class="tool-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-tool="block">Block Corridor</button>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-3 text-xs">
-              <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input id="chkHeatmap" type="checkbox" checked class="accent-rose-500">
-                <span>Risk Field</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input id="chkMST" type="checkbox" class="accent-emerald-400">
-                <span>MST Overlay</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input id="chkLabels" type="checkbox" checked class="accent-sky-400">
-                <span>Telemetry Labels</span>
-              </label>
-
-              <div class="h-4 w-[1px] bg-slate-700"></div>
-
-              <button id="btnAnimate" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
-                Play Route
-              </button>
-              <button id="btnFitView" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
-                Fit View
-              </button>
-            </div>
-          </div>
-
-          <div class="relative rounded-xl overflow-hidden border border-slate-800 bg-[#03060d]" style="height: 490px;">
-            <canvas id="mapCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
-            <div id="canvasTooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 border border-sky-500/40 rounded-lg px-3 py-2 text-[11px] shadow-xl backdrop-blur-md"></div>
-            <div class="absolute bottom-3 left-3 bg-slate-900/85 border border-slate-700/80 rounded-lg px-3 py-1.5 text-[11px] font-mono text-slate-300 backdrop-blur-md flex items-center gap-4">
-              <span id="hudToolHint">Drag nodes to move • Scroll to zoom • Drag canvas to pan</span>
-              <span id="hudPlayback" class="text-sky-400 font-semibold hidden"></span>
-            </div>
-          </div>
+        <div class="absolute top-3 right-3 flex items-center gap-3 bg-[#101319]/95 border hairline rounded px-3 py-1.5 text-xs text-[#c9d1d9]">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chkHeatmap" type="checkbox" checked class="accent-[#f85149]">
+            <span>Risk Field</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chkMST" type="checkbox" class="accent-[#3fb950]">
+            <span>MST</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chkLabels" type="checkbox" checked class="accent-[#2f81f7]">
+            <span>Labels</span>
+          </label>
+          <div class="h-3.5 w-[1px] bg-[#232a36]"></div>
+          <button id="btnAnimate" class="font-medium text-[#3fb950] hover:text-[#56d364] transition">Play</button>
         </div>
 
-        <div class="panel rounded-2xl p-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3 mb-4">
-            <div class="flex items-center gap-2 overflow-x-auto">
-              <button class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30" data-tab="tabCompare">Algorithm Benchmarks</button>
-              <button class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white" data-tab="tabPareto">Pareto Trade-Off Curve</button>
-              <button class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white" data-tab="tabSchedule">Schedule & Gantt Timeline</button>
-              <button class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white" data-tab="tabNodes">Node Editor & Export</button>
-            </div>
-            <div class="flex items-center gap-2">
-              <button id="btnExportCSV" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Export CSV</button>
-              <button id="btnExportJSON" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Export JSON</button>
-            </div>
-          </div>
+        <div class="absolute bottom-3 left-3 bg-[#101319]/90 border hairline rounded px-2.5 py-1 text-[11px] font-mono text-[#8490a3] flex items-center gap-3">
+          <span id="hudToolHint">Drag nodes to move · Scroll to zoom · Drag background to pan</span>
+          <span id="hudCoords" class="text-[#c9d1d9] border-l hairline pl-3 tabular">0.00, 0.00</span>
+          <span id="hudPlayback" class="text-[#3fb950] border-l hairline pl-3 hidden"></span>
+        </div>
 
+        <div class="absolute bottom-3 right-3 flex items-center bg-[#101319]/95 border hairline rounded overflow-hidden text-xs font-mono">
+          <button id="btnZoomOut" class="px-2.5 py-1 hover:bg-[#1f2633] text-[#c9d1d9] border-r hairline">-</button>
+          <button id="btnFitView" class="px-2.5 py-1 hover:bg-[#1f2633] text-[#c9d1d9] border-r hairline">Fit</button>
+          <button id="btnZoomIn" class="px-2.5 py-1 hover:bg-[#1f2633] text-[#c9d1d9]">+</button>
+        </div>
+
+        <div id="canvasTooltip" class="hidden pointer-events-none absolute z-20 bg-[#101319] border hairline rounded px-2.5 py-2 text-[11px]"></div>
+      </div>
+
+      <div class="h-[255px] shrink-0 bg-[#101319] border-t hairline flex flex-col min-h-0">
+        <div class="h-9 shrink-0 px-3 border-b hairline flex items-center justify-between gap-4">
+          <div class="flex items-center gap-1">
+            <button class="tab-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white" data-tab="tabCompare">Solver Benchmarks</button>
+            <button class="tab-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white" data-tab="tabPareto">Pareto Frontier</button>
+            <button class="tab-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white" data-tab="tabSchedule">Schedule Gantt</button>
+            <button class="tab-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white" data-tab="tabNodes">Node Table</button>
+          </div>
+          <div id="activeRouteSequence" class="hidden md:block text-[11px] font-mono text-[#8490a3] truncate max-w-[60%]"></div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto scroll-thin p-3 min-h-0">
           <div id="tabCompare" class="tab-pane">
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead>
-                  <tr class="border-b border-slate-800 text-slate-400 uppercase font-mono text-[10px]">
-                    <th class="py-2.5 px-3">Algorithm (Click to Inspect)</th>
-                    <th class="py-2.5 px-3 text-right">Distance</th>
-                    <th class="py-2.5 px-3 text-right">Time (hr)</th>
-                    <th class="py-2.5 px-3 text-right">Cost ($)</th>
-                    <th class="py-2.5 px-3 text-right">Risk</th>
-                    <th class="py-2.5 px-3 text-center">Feasibility</th>
-                    <th class="py-2.5 px-3 text-right">Runtime</th>
-                  </tr>
-                </thead>
-                <tbody id="compareTableBody" class="divide-y divide-slate-800/60"></tbody>
-              </table>
-            </div>
-            <div id="activeRouteSequence" class="mt-4 bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs font-mono text-sky-300 leading-relaxed"></div>
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b hairline text-[#647084] uppercase font-mono text-[10px]">
+                  <th class="py-1.5 px-2.5 font-medium">Algorithm</th>
+                  <th class="py-1.5 px-2.5 text-right font-medium">Distance</th>
+                  <th class="py-1.5 px-2.5 text-right font-medium">Time (h)</th>
+                  <th class="py-1.5 px-2.5 text-right font-medium">Cost ($)</th>
+                  <th class="py-1.5 px-2.5 text-right font-medium">Risk</th>
+                  <th class="py-1.5 px-2.5 text-center font-medium">Status</th>
+                  <th class="py-1.5 px-2.5 text-right font-medium">Runtime</th>
+                </tr>
+              </thead>
+              <tbody id="compareTableBody" class="divide-y divide-[#1b212c] tabular"></tbody>
+            </table>
           </div>
 
-          <div id="tabPareto" class="tab-pane hidden">
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-              <div class="md:col-span-8 bg-slate-950/80 border border-slate-800 rounded-xl p-3" style="height: 300px;">
+          <div id="tabPareto" class="tab-pane hidden h-full">
+            <div class="grid grid-cols-12 gap-3 h-[190px]">
+              <div class="col-span-8 bg-[#0a0c10] border hairline rounded p-1.5">
                 <canvas id="paretoCanvas" class="w-full h-full cursor-pointer"></canvas>
               </div>
-              <div class="md:col-span-4 space-y-2 max-h-[300px] overflow-y-auto custom-scroll" id="paretoList"></div>
+              <div id="paretoList" class="col-span-4 overflow-y-auto scroll-thin space-y-1.5 pr-1"></div>
             </div>
           </div>
 
-          <div id="tabSchedule" class="tab-pane hidden space-y-3">
-            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 overflow-x-auto">
-              <div id="ganttContainer" class="min-w-[650px] space-y-2"></div>
-            </div>
+          <div id="tabSchedule" class="tab-pane hidden">
+            <div id="ganttContainer" class="space-y-1.5"></div>
           </div>
 
-          <div id="tabNodes" class="tab-pane hidden space-y-3">
-            <div class="overflow-x-auto max-h-[280px] overflow-y-auto custom-scroll">
-              <table class="w-full text-left text-xs">
-                <thead>
-                  <tr class="border-b border-slate-800 text-slate-400 font-mono text-[10px] uppercase">
-                    <th class="py-2 px-2">Node</th>
-                    <th class="py-2 px-2">X</th>
-                    <th class="py-2 px-2">Y</th>
-                    <th class="py-2 px-2">Risk</th>
-                    <th class="py-2 px-2">Demand</th>
-                    <th class="py-2 px-2">TW Start</th>
-                    <th class="py-2 px-2">TW End</th>
-                  </tr>
-                </thead>
-                <tbody id="nodeEditorBody" class="divide-y divide-slate-800/60"></tbody>
-              </table>
-            </div>
+          <div id="tabNodes" class="tab-pane hidden">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b hairline text-[#647084] font-mono text-[10px] uppercase">
+                  <th class="py-1 px-2 font-medium">Node</th>
+                  <th class="py-1 px-2 font-medium">X</th>
+                  <th class="py-1 px-2 font-medium">Y</th>
+                  <th class="py-1 px-2 font-medium">Risk</th>
+                  <th class="py-1 px-2 font-medium">Demand</th>
+                  <th class="py-1 px-2 font-medium">TW Start</th>
+                  <th class="py-1 px-2 font-medium">TW End</th>
+                </tr>
+              </thead>
+              <tbody id="nodeEditorBody" class="divide-y divide-[#1b212c]"></tbody>
+            </table>
           </div>
         </div>
+      </div>
 
-      </section>
     </div>
-  </main>
+  </div>
 
   <script>
     const state = {
@@ -345,7 +370,7 @@
       cam: { offsetX: 0, offsetY: 0, scale: 45 },
       animating: false,
       animProgress: 0,
-      animSpeed: 0.38,
+      animSpeed: 0.36,
       lastFrameTs: 0,
       paretoScreenPoints: []
     };
@@ -361,15 +386,8 @@
       state.scenarios = await resp.json();
       const sel = document.getElementById('scenarioSelect');
       sel.innerHTML = '';
-      state.scenarios.forEach(sc => {
-        const opt = document.createElement('option');
-        opt.value = sc.id;
-        opt.textContent = sc.name;
-        sel.appendChild(opt);
-      });
-      if (state.scenarios.length) {
-        loadScenario(state.scenarios[0].id);
-      }
+      state.scenarios.forEach(sc => sel.appendChild(new Option(sc.name, sc.id)));
+      if (state.scenarios.length) loadScenario(state.scenarios[0].id);
       setupCanvasEvents();
       requestAnimationFrame(renderLoop);
     }
@@ -386,10 +404,11 @@
       document.getElementById('inpSpeed').value = state.scenario.vehicle_speed;
       document.getElementById('inpCapacity').value = state.scenario.vehicle_capacity;
       document.getElementById('inpStartTime').value = state.scenario.start_time;
+      document.getElementById('hudNodeCount').textContent = `${state.scenario.nodes.length} nodes`;
       populateNodeSelects();
       renderNodeEditor();
       renderBlockedList();
-      fitView();
+      setTimeout(() => fitView(), 20);
       runComparison();
     }
 
@@ -399,10 +418,8 @@
       originSel.innerHTML = '';
       destSel.innerHTML = '';
       state.scenario.nodes.forEach(n => {
-        const o1 = new Option(n.name, n.id);
-        const o2 = new Option(n.name, n.id);
-        originSel.appendChild(o1);
-        destSel.appendChild(o2);
+        originSel.appendChild(new Option(n.name, n.id));
+        destSel.appendChild(new Option(n.name, n.id));
       });
       originSel.value = state.scenario.origin_id;
       destSel.value = state.scenario.destination_id;
@@ -412,11 +429,11 @@
       const bT = document.getElementById('btnModeTour');
       const bP = document.getElementById('btnModeP2P');
       if (state.mode === 'tour') {
-        bT.className = 'px-3 py-1.5 rounded-md bg-sky-600 text-white transition';
-        bP.className = 'px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition';
+        bT.className = 'px-2.5 py-0.5 rounded-sm bg-[#232a36] text-white transition';
+        bP.className = 'px-2.5 py-0.5 rounded-sm text-[#8490a3] hover:text-white transition';
       } else {
-        bP.className = 'px-3 py-1.5 rounded-md bg-sky-600 text-white transition';
-        bT.className = 'px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition';
+        bP.className = 'px-2.5 py-0.5 rounded-sm bg-[#232a36] text-white transition';
+        bT.className = 'px-2.5 py-0.5 rounded-sm text-[#8490a3] hover:text-white transition';
       }
     }
 
@@ -445,15 +462,14 @@
 
     async function runComparison() {
       if (!state.scenario) return;
-      const payload = {
-        scenario: state.scenario,
-        constraints: buildConstraints(),
-        include_pareto: true
-      };
       const resp = await fetch('/api/v1/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          scenario: state.scenario,
+          constraints: buildConstraints(),
+          include_pareto: true
+        })
       });
       if (!resp.ok) return;
       state.comparison = await resp.json();
@@ -484,17 +500,16 @@
       const violList = document.getElementById('violationsList');
 
       if (sol.is_feasible) {
-        statusEl.className = 'mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-        statusEl.textContent = 'FEASIBLE';
+        statusEl.className = 'px-1.5 py-0.5 rounded-sm text-[10px] font-semibold bg-[#13291d] text-[#3fb950] border border-[#3fb950]/30';
+        statusEl.textContent = 'PASS';
         violPanel.classList.add('hidden');
       } else {
-        statusEl.className = 'mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
-        statusEl.textContent = `${sol.violations.length} VIOLATION(S)`;
+        statusEl.className = 'px-1.5 py-0.5 rounded-sm text-[10px] font-semibold bg-[#2b1418] text-[#f85149] border border-[#f85149]/30';
+        statusEl.textContent = `${sol.violations.length} VIOL`;
         violPanel.classList.remove('hidden');
         violList.innerHTML = sol.violations.map(v => `<li>${v}</li>`).join('');
       }
-      document.getElementById('activeRouteSequence').textContent =
-        `Active Route (${sol.display_name}): ${sol.path_names.join('  ->  ')}`;
+      document.getElementById('activeRouteSequence').textContent = sol.path_names.join(' -> ');
     }
 
     function renderComparisonTable() {
@@ -505,22 +520,22 @@
       state.comparison.solutions.forEach(sol => {
         const isActive = state.activeSolution && state.activeSolution.algorithm === sol.algorithm;
         const tr = document.createElement('tr');
-        tr.className = `cursor-pointer transition ${isActive ? 'bg-sky-500/15' : 'hover:bg-slate-800/50'}`;
+        tr.className = `cursor-pointer transition ${isActive ? 'bg-[#192334]' : 'hover:bg-[#161b24]'}`;
         tr.innerHTML = `
-          <td class="py-2.5 px-3 font-semibold ${isActive ? 'text-sky-300' : 'text-slate-200'}">
+          <td class="py-1.5 px-2.5 font-medium ${isActive ? 'text-[#58a6ff]' : 'text-[#eef2f6]'}">
             ${sol.display_name}
-            ${sol.mst_total_cost !== null ? `<span class="ml-2 text-[10px] font-mono text-emerald-400">(MST: ${sol.mst_total_cost.toFixed(2)})</span>` : ''}
+            ${sol.mst_total_cost !== null ? `<span class="ml-1.5 text-[10px] font-mono text-[#3fb950]">[MST ${sol.mst_total_cost.toFixed(2)}]</span>` : ''}
           </td>
-          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${sol.total_distance.toFixed(3)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-emerald-300">${sol.total_time.toFixed(2)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-amber-300">$${sol.total_cost.toFixed(1)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-rose-300">${sol.cumulative_risk.toFixed(1)}</td>
-          <td class="py-2.5 px-3 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${sol.is_feasible ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">
-              ${sol.is_feasible ? 'PASS' : `FAIL (${sol.violations.length})`}
+          <td class="py-1.5 px-2.5 text-right font-mono text-[#c9d1d9]">${sol.total_distance.toFixed(3)}</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-[#3fb950]">${sol.total_time.toFixed(2)}</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-[#d29922]">$${sol.total_cost.toFixed(1)}</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-[#f85149]">${sol.cumulative_risk.toFixed(1)}</td>
+          <td class="py-1.5 px-2.5 text-center">
+            <span class="px-1.5 py-0.5 rounded-sm text-[10px] font-mono ${sol.is_feasible ? 'text-[#3fb950] bg-[#13291d]' : 'text-[#f85149] bg-[#2b1418]'}">
+              ${sol.is_feasible ? 'PASS' : `FAIL(${sol.violations.length})`}
             </span>
           </td>
-          <td class="py-2.5 px-3 text-right font-mono text-slate-400">${sol.runtime_ms.toFixed(2)} ms</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-[#647084]">${sol.runtime_ms.toFixed(2)} ms</td>
         `;
         tr.addEventListener('click', () => {
           state.activeSolution = sol;
@@ -538,7 +553,7 @@
       const container = document.getElementById('ganttContainer');
       const sol = state.activeSolution;
       if (!sol || !sol.schedule.length) {
-        container.innerHTML = '<div class="text-xs text-slate-500 p-4">No schedule available.</div>';
+        container.innerHTML = '<div class="text-xs text-[#647084]">No schedule available.</div>';
         return;
       }
       const minT = Math.min(...sol.schedule.map(s => Math.min(s.tw_start, s.arrival_time)));
@@ -551,21 +566,21 @@
         const arrLeft = ((stop.arrival_time - minT) / span) * 100;
         const waitWidth = (stop.wait_time / span) * 100;
         const svcWidth = Math.max(1.2, (stop.service_time / span) * 100);
-        const barColor = stop.window_violated ? 'bg-rose-500' : 'bg-sky-400';
+        const barColor = stop.window_violated ? 'bg-[#f85149]' : 'bg-[#2f81f7]';
 
         return `
-          <div class="grid grid-cols-12 items-center gap-3 text-[11px]">
-            <div class="col-span-3 truncate font-semibold text-slate-200 flex items-center gap-1.5">
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-sky-400">#${stop.step}</span>
-              <span>${stop.node_name}</span>
+          <div class="grid grid-cols-12 items-center gap-2 text-[11px] tabular">
+            <div class="col-span-3 truncate font-medium text-[#eef2f6] flex items-center gap-1.5">
+              <span class="font-mono text-[10px] text-[#647084] w-5">${String(stop.step).padStart(2, '0')}</span>
+              <span class="truncate">${stop.node_name}</span>
             </div>
-            <div class="col-span-6 relative h-6 bg-slate-900 rounded-md overflow-hidden border border-slate-800">
-              <div class="absolute top-1 bottom-1 bg-emerald-500/15 border border-emerald-500/30 rounded" style="left:${twLeft}%; width:${twWidth}%;"></div>
-              ${stop.wait_time > 0 ? `<div class="absolute top-2 bottom-2 bg-amber-400/50 rounded-sm" style="left:${arrLeft}%; width:${waitWidth}%;"></div>` : ''}
-              <div class="absolute top-1.5 bottom-1.5 ${barColor} rounded-sm shadow" style="left:${arrLeft + waitWidth}%; width:${svcWidth}%;"></div>
+            <div class="col-span-6 relative h-4 bg-[#0a0c10] rounded-sm overflow-hidden border hairline">
+              <div class="absolute top-0.5 bottom-0.5 bg-[#3fb950]/15 border border-[#3fb950]/35" style="left:${twLeft}%; width:${twWidth}%;"></div>
+              ${stop.wait_time > 0 ? `<div class="absolute top-1 bottom-1 bg-[#d29922]/60" style="left:${arrLeft}%; width:${waitWidth}%;"></div>` : ''}
+              <div class="absolute top-0.5 bottom-0.5 ${barColor}" style="left:${arrLeft + waitWidth}%; width:${svcWidth}%;"></div>
             </div>
-            <div class="col-span-3 text-right font-mono text-[10px] ${stop.window_violated ? 'text-rose-400 font-bold' : 'text-slate-400'}">
-              ${stop.arrival_time.toFixed(2)}h - ${stop.departure_time.toFixed(2)}h (TW ${stop.tw_start}-${stop.tw_end})
+            <div class="col-span-3 text-right font-mono text-[10px] ${stop.window_violated ? 'text-[#f85149] font-semibold' : 'text-[#8490a3]'}">
+              ${stop.arrival_time.toFixed(2)}h-${stop.departure_time.toFixed(2)}h [${stop.tw_start}-${stop.tw_end}]
             </div>
           </div>
         `;
@@ -574,9 +589,10 @@
 
     function drawParetoChart() {
       const rect = paretoCanvas.parentElement.getBoundingClientRect();
+      if (rect.width < 50) return;
       const dpr = window.devicePixelRatio || 1;
-      paretoCanvas.width = Math.max(300, rect.width * dpr);
-      paretoCanvas.height = Math.max(220, rect.height * dpr);
+      paretoCanvas.width = rect.width * dpr;
+      paretoCanvas.height = rect.height * dpr;
       paretoCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const w = rect.width;
@@ -598,20 +614,20 @@
           solution: s
         }))
       ];
-
       if (!pts.length) return;
-      const pad = { l: 55, r: 24, t: 22, b: 36 };
+
+      const pad = { l: 48, r: 20, t: 16, b: 28 };
       const costs = pts.map(p => p.total_cost);
       const risks = pts.map(p => p.cumulative_risk);
-      const minC = Math.min(...costs) * 0.95;
-      const maxC = Math.max(...costs) * 1.05 + 1;
+      const minC = Math.min(...costs) * 0.94;
+      const maxC = Math.max(...costs) * 1.06 + 1;
       const minR = Math.min(...risks) * 0.9;
       const maxR = Math.max(...risks) * 1.08 + 1;
 
       const toX = c => pad.l + ((c - minC) / Math.max(1e-6, maxC - minC)) * (w - pad.l - pad.r);
       const toY = r => h - pad.b - ((r - minR) / Math.max(1e-6, maxR - minR)) * (h - pad.t - pad.b);
 
-      paretoCtx.strokeStyle = 'rgba(148,163,184,0.15)';
+      paretoCtx.strokeStyle = '#1b212c';
       paretoCtx.lineWidth = 1;
       for (let i = 0; i <= 4; i++) {
         const y = pad.t + ((h - pad.t - pad.b) * i) / 4;
@@ -621,20 +637,15 @@
         paretoCtx.stroke();
       }
 
-      paretoCtx.fillStyle = '#94a3b8';
-      paretoCtx.font = '10px "JetBrains Mono", monospace';
-      paretoCtx.fillText('Total Cost ($)', w / 2 - 30, h - 10);
-      paretoCtx.save();
-      paretoCtx.translate(14, h / 2 + 25);
-      paretoCtx.rotate(-Math.PI / 2);
-      paretoCtx.fillText('Cumulative Risk', 0, 0);
-      paretoCtx.restore();
+      paretoCtx.fillStyle = '#647084';
+      paretoCtx.font = '10px "IBM Plex Mono", monospace';
+      paretoCtx.fillText('Cost ($)', w / 2 - 20, h - 7);
+      paretoCtx.fillText('Risk', 8, pad.t + 8);
 
       const paretoOnly = pts.filter(p => p.kind === 'pareto').sort((a, b) => a.total_cost - b.total_cost);
       if (paretoOnly.length > 1) {
-        paretoCtx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
-        paretoCtx.lineWidth = 2;
-        paretoCtx.setLineDash([5, 4]);
+        paretoCtx.strokeStyle = '#2f81f7';
+        paretoCtx.lineWidth = 1.5;
         paretoCtx.beginPath();
         paretoOnly.forEach((p, idx) => {
           const px = toX(p.total_cost);
@@ -643,7 +654,6 @@
           else paretoCtx.lineTo(px, py);
         });
         paretoCtx.stroke();
-        paretoCtx.setLineDash([]);
       }
 
       state.paretoScreenPoints = [];
@@ -651,34 +661,29 @@
         const px = toX(p.total_cost);
         const py = toY(p.cumulative_risk);
         paretoCtx.beginPath();
-        paretoCtx.arc(px, py, p.kind === 'pareto' ? 6 : 5, 0, Math.PI * 2);
-        paretoCtx.fillStyle = p.kind === 'pareto' ? '#38bdf8' : '#f43f5e';
+        paretoCtx.arc(px, py, p.kind === 'pareto' ? 4.5 : 3.5, 0, Math.PI * 2);
+        paretoCtx.fillStyle = p.kind === 'pareto' ? '#58a6ff' : '#f85149';
         paretoCtx.fill();
-        paretoCtx.strokeStyle = '#0f172a';
-        paretoCtx.lineWidth = 1.5;
-        paretoCtx.stroke();
 
-        paretoCtx.fillStyle = '#cbd5e1';
-        paretoCtx.font = '10px Inter, sans-serif';
-        paretoCtx.fillText(p.label.slice(0, 14), px + 8, py + 3);
+        paretoCtx.fillStyle = '#8490a3';
+        paretoCtx.font = '9.5px "IBM Plex Sans", sans-serif';
+        paretoCtx.fillText(p.label.slice(0, 14), px + 6, py + 3);
         state.paretoScreenPoints.push({ px, py, point: p });
       });
 
       const listEl = document.getElementById('paretoList');
       listEl.innerHTML = paretoOnly.map(p => `
-        <div class="pareto-item bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 rounded-xl p-2.5 cursor-pointer transition text-xs" data-path='${JSON.stringify(p.path_ids)}'>
-          <div class="flex justify-between font-bold text-sky-300">
+        <div class="pareto-item bg-[#0a0c10] hover:bg-[#161b24] border hairline rounded px-2.5 py-2 cursor-pointer transition text-xs">
+          <div class="flex justify-between font-medium text-[#eef2f6]">
             <span>${p.label}</span>
-            <span class="font-mono">$${p.total_cost.toFixed(0)} | Risk ${p.cumulative_risk.toFixed(0)}</span>
+            <span class="font-mono text-[11px] tabular text-[#58a6ff]">$${p.total_cost.toFixed(0)} · R:${p.cumulative_risk.toFixed(0)}</span>
           </div>
-          <div class="text-[10px] text-slate-400 font-mono truncate mt-1">${p.path_names.join(' -> ')}</div>
+          <div class="text-[10px] text-[#647084] font-mono truncate mt-0.5">${p.path_names.join(' -> ')}</div>
         </div>
       `).join('');
 
       document.querySelectorAll('.pareto-item').forEach((el, idx) => {
-        el.addEventListener('click', () => {
-          selectParetoRoute(paretoOnly[idx]);
-        });
+        el.addEventListener('click', () => selectParetoRoute(paretoOnly[idx]));
       });
     }
 
@@ -710,13 +715,13 @@
       state.scenario.nodes.forEach((n, idx) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td class="py-1.5 px-2 font-semibold text-slate-200">${n.name}</td>
-          <td class="py-1.5 px-2"><input type="number" step="0.5" value="${n.x.toFixed(1)}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="x"></td>
-          <td class="py-1.5 px-2"><input type="number" step="0.5" value="${n.y.toFixed(1)}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="y"></td>
-          <td class="py-1.5 px-2"><input type="number" step="1" min="0" value="${n.risk}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="risk"></td>
-          <td class="py-1.5 px-2"><input type="number" step="1" min="0" value="${n.demand}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="demand"></td>
-          <td class="py-1.5 px-2"><input type="number" step="0.5" min="0" value="${n.tw_start}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="tw_start"></td>
-          <td class="py-1.5 px-2"><input type="number" step="0.5" min="0" value="${n.tw_end}" class="node-edit w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono" data-idx="${idx}" data-field="tw_end"></td>
+          <td class="py-1 px-2 font-medium text-[#eef2f6]">${n.name}</td>
+          <td class="py-1 px-2"><input type="number" step="0.5" value="${n.x.toFixed(1)}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="x"></td>
+          <td class="py-1 px-2"><input type="number" step="0.5" value="${n.y.toFixed(1)}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="y"></td>
+          <td class="py-1 px-2"><input type="number" step="1" min="0" value="${n.risk}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="risk"></td>
+          <td class="py-1 px-2"><input type="number" step="1" min="0" value="${n.demand}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="demand"></td>
+          <td class="py-1 px-2"><input type="number" step="0.5" min="0" value="${n.tw_start}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="tw_start"></td>
+          <td class="py-1 px-2"><input type="number" step="0.5" min="0" value="${n.tw_end}" class="node-edit w-14 bg-[#0a0c10] border hairline rounded px-1.5 py-0.5 font-mono text-[11px]" data-idx="${idx}" data-field="tw_end"></td>
         `;
         tbody.appendChild(tr);
       });
@@ -734,16 +739,16 @@
     function renderBlockedList() {
       const box = document.getElementById('blockedList');
       if (!state.blockedEdges.length) {
-        box.textContent = 'None active. Use "Block Corridor" tool to close edges.';
+        box.textContent = 'No blocked edges.';
         return;
       }
       box.innerHTML = state.blockedEdges.map((pair, idx) => {
         const a = state.scenario.nodes.find(n => n.id === pair[0])?.name || pair[0];
         const b = state.scenario.nodes.find(n => n.id === pair[1])?.name || pair[1];
         return `
-          <div class="flex items-center justify-between bg-rose-950/30 border border-rose-500/30 rounded px-2 py-1">
-            <span>${a} <-> ${b}</span>
-            <button class="text-rose-300 hover:text-white font-bold" onclick="unblockEdge(${idx})">x</button>
+          <div class="flex items-center justify-between bg-[#2b1418] border border-[#f85149]/30 rounded px-2 py-0.5 text-[#ffdcd7]">
+            <span class="truncate">${a} - ${b}</span>
+            <button class="text-[#f85149] hover:text-white font-mono ml-2" onclick="unblockEdge(${idx})">x</button>
           </div>
         `;
       }).join('');
@@ -774,6 +779,7 @@
     function fitView() {
       if (!state.scenario || !state.scenario.nodes.length) return;
       const rect = mapCanvas.getBoundingClientRect();
+      if (rect.width < 40) return;
       const xs = state.scenario.nodes.map(n => n.x);
       const ys = state.scenario.nodes.map(n => n.y);
       const minX = Math.min(...xs);
@@ -782,9 +788,9 @@
       const maxY = Math.max(...ys);
       state.cam.offsetX = (minX + maxX) / 2;
       state.cam.offsetY = (minY + maxY) / 2;
-      const spanX = Math.max(2, maxX - minX + 2.5);
-      const spanY = Math.max(2, maxY - minY + 2.5);
-      state.cam.scale = Math.min((rect.width * 0.82) / spanX, (rect.height * 0.82) / spanY);
+      const spanX = Math.max(2, maxX - minX + 2.8);
+      const spanY = Math.max(2, maxY - minY + 2.8);
+      state.cam.scale = Math.min((rect.width * 0.78) / spanX, (rect.height * 0.78) / spanY);
     }
 
     function findNodeAtScreen(sx, sy) {
@@ -792,7 +798,7 @@
       for (let i = state.scenario.nodes.length - 1; i >= 0; i--) {
         const n = state.scenario.nodes[i];
         const p = worldToScreen(n.x, n.y);
-        if (Math.hypot(p.x - sx, p.y - sy) <= 15) return n;
+        if (Math.hypot(p.x - sx, p.y - sy) <= 13) return n;
       }
       return null;
     }
@@ -801,7 +807,7 @@
       mapCanvas.addEventListener('wheel', e => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        state.cam.scale = Math.max(12, Math.min(180, state.cam.scale * factor));
+        state.cam.scale = Math.max(12, Math.min(200, state.cam.scale * factor));
       }, { passive: false });
 
       mapCanvas.addEventListener('mousedown', e => {
@@ -813,9 +819,9 @@
         if (state.tool === 'add' && !hit) {
           const wPos = screenToWorld(sx, sy);
           const idx = state.scenario.nodes.length;
-          const newNode = {
-            id: `custom_${Date.now().toString().slice(-4)}`,
-            name: `Node ${idx + 1}`,
+          state.scenario.nodes.push({
+            id: `node_${Date.now().toString().slice(-4)}`,
+            name: `Sector ${idx + 1}`,
             x: parseFloat(wPos.x.toFixed(2)),
             y: parseFloat(wPos.y.toFixed(2)),
             risk: 5.0,
@@ -824,8 +830,8 @@
             tw_end: 20.0,
             service_time: 0.25,
             node_type: 'standard'
-          };
-          state.scenario.nodes.push(newNode);
+          });
+          document.getElementById('hudNodeCount').textContent = `${state.scenario.nodes.length} nodes`;
           populateNodeSelects();
           renderNodeEditor();
           runComparison();
@@ -858,6 +864,10 @@
         const rect = mapCanvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
+        if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+          const wp = screenToWorld(sx, sy);
+          document.getElementById('hudCoords').textContent = `${wp.x.toFixed(2)}, ${wp.y.toFixed(2)}`;
+        }
 
         if (state.draggingNodeId && state.scenario) {
           const wPos = screenToWorld(sx, sy);
@@ -883,13 +893,13 @@
           state.hoveredNodeId = hit ? hit.id : null;
           if (hit) {
             tooltip.classList.remove('hidden');
-            tooltip.style.left = `${Math.min(rect.width - 180, sx + 14)}px`;
+            tooltip.style.left = `${Math.min(rect.width - 175, sx + 14)}px`;
             tooltip.style.top = `${Math.max(10, sy - 10)}px`;
             tooltip.innerHTML = `
-              <div class="font-bold text-sky-300">${hit.name}</div>
-              <div class="font-mono text-slate-300">Coords: (${hit.x.toFixed(1)}, ${hit.y.toFixed(1)})</div>
-              <div class="font-mono text-rose-300">Risk: ${hit.risk} | Load: ${hit.demand}</div>
-              <div class="font-mono text-emerald-300">Window: ${hit.tw_start}h - ${hit.tw_end}h</div>
+              <div class="font-semibold text-[#eef2f6]">${hit.name}</div>
+              <div class="font-mono text-[#8490a3]">(${hit.x.toFixed(2)}, ${hit.y.toFixed(2)})</div>
+              <div class="font-mono text-[#f85149]">Risk ${hit.risk} · Load ${hit.demand}</div>
+              <div class="font-mono text-[#3fb950]">TW ${hit.tw_start}h-${hit.tw_end}h</div>
             `;
           } else {
             tooltip.classList.add('hidden');
@@ -907,31 +917,24 @@
       });
     }
 
-    function drawArrowCurve(ctx, x1, y1, x2, y2, color, width, dashed = false, glow = false) {
+    function drawArrowCurve(ctx, x1, y1, x2, y2, color, width) {
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy) || 1;
-      const curve = Math.min(26, len * 0.12);
+      const curve = Math.min(22, len * 0.10);
       const cx = mx - (dy / len) * curve;
       const cy = my + (dx / len) * curve;
 
-      ctx.save();
-      if (glow) {
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 12;
-      }
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
-      if (dashed) ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.quadraticCurveTo(cx, cy, x2, y2);
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      const t = 0.82;
+      const t = 0.84;
       const px = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * cx + t * t * x2;
       const py = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * cy + t * t * y2;
       const tx = 2 * (1 - t) * (cx - x1) + 2 * t * (x2 - cx);
@@ -940,12 +943,11 @@
 
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(px + Math.cos(ang) * 7, py + Math.sin(ang) * 7);
-      ctx.lineTo(px + Math.cos(ang + 2.5) * 6, py + Math.sin(ang + 2.5) * 6);
-      ctx.lineTo(px + Math.cos(ang - 2.5) * 6, py + Math.sin(ang - 2.5) * 6);
+      ctx.moveTo(px + Math.cos(ang) * 6, py + Math.sin(ang) * 6);
+      ctx.lineTo(px + Math.cos(ang + 2.5) * 5, py + Math.sin(ang + 2.5) * 5);
+      ctx.lineTo(px + Math.cos(ang - 2.5) * 5, py + Math.sin(ang - 2.5) * 5);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
       return { x1, y1, cx, cy, x2, y2 };
     }
 
@@ -956,9 +958,7 @@
       if (state.animating && state.activeSolution && state.activeSolution.path_ids.length > 1) {
         const legs = state.activeSolution.path_ids.length - 1;
         state.animProgress += dt * state.animSpeed * Math.max(1, legs * 0.28);
-        if (state.animProgress >= legs) {
-          state.animProgress = 0;
-        }
+        if (state.animProgress >= legs) state.animProgress = 0;
       }
 
       drawMap(ts);
@@ -976,12 +976,12 @@
       const w = rect.width;
       const h = rect.height;
 
-      mapCtx.fillStyle = '#03060d';
+      mapCtx.fillStyle = '#07090d';
       mapCtx.fillRect(0, 0, w, h);
 
       const gridStep = state.cam.scale;
-      if (gridStep >= 18) {
-        mapCtx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+      if (gridStep >= 16) {
+        mapCtx.strokeStyle = '#12161f';
         mapCtx.lineWidth = 1;
         const startX = (w / 2 - state.cam.offsetX * state.cam.scale) % gridStep;
         const startY = (h / 2 + state.cam.offsetY * state.cam.scale) % gridStep;
@@ -1000,10 +1000,10 @@
         state.scenario.nodes.forEach(n => {
           if (n.risk <= 0) return;
           const p = worldToScreen(n.x, n.y);
-          const rad = Math.max(30, n.risk * state.cam.scale * 0.28);
-          const grad = mapCtx.createRadialGradient(p.x, p.y, 4, p.x, p.y, rad);
-          grad.addColorStop(0, `rgba(244, 63, 94, ${Math.min(0.32, n.risk * 0.032)})`);
-          grad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          const rad = Math.max(26, n.risk * state.cam.scale * 0.24);
+          const grad = mapCtx.createRadialGradient(p.x, p.y, 2, p.x, p.y, rad);
+          grad.addColorStop(0, `rgba(248, 81, 73, ${Math.min(0.24, n.risk * 0.024)})`);
+          grad.addColorStop(1, 'rgba(248, 81, 73, 0)');
           mapCtx.fillStyle = grad;
           mapCtx.beginPath();
           mapCtx.arc(p.x, p.y, rad, 0, Math.PI * 2);
@@ -1018,8 +1018,8 @@
           if (!u || !v) return;
           const pu = worldToScreen(u.x, u.y);
           const pv = worldToScreen(v.x, v.y);
-          mapCtx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
-          mapCtx.lineWidth = 1.2;
+          mapCtx.strokeStyle = '#1f2633';
+          mapCtx.lineWidth = 1;
           mapCtx.beginPath();
           mapCtx.moveTo(pu.x, pu.y);
           mapCtx.lineTo(pv.x, pv.y);
@@ -1035,9 +1035,9 @@
           const pu = worldToScreen(u.x, u.y);
           const pv = worldToScreen(v.x, v.y);
           mapCtx.save();
-          mapCtx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
-          mapCtx.lineWidth = 2;
-          mapCtx.setLineDash([6, 4]);
+          mapCtx.strokeStyle = 'rgba(63, 185, 80, 0.7)';
+          mapCtx.lineWidth = 1.5;
+          mapCtx.setLineDash([5, 4]);
           mapCtx.beginPath();
           mapCtx.moveTo(pu.x, pu.y);
           mapCtx.lineTo(pv.x, pv.y);
@@ -1053,19 +1053,14 @@
         const pu = worldToScreen(u.x, u.y);
         const pv = worldToScreen(v.x, v.y);
         mapCtx.save();
-        mapCtx.strokeStyle = '#ef4444';
-        mapCtx.lineWidth = 2.5;
+        mapCtx.strokeStyle = '#f85149';
+        mapCtx.lineWidth = 1.8;
         mapCtx.setLineDash([4, 4]);
         mapCtx.beginPath();
         mapCtx.moveTo(pu.x, pu.y);
         mapCtx.lineTo(pv.x, pv.y);
         mapCtx.stroke();
         mapCtx.restore();
-        const mx = (pu.x + pv.x) / 2;
-        const my = (pu.y + pv.y) / 2;
-        mapCtx.fillStyle = '#ef4444';
-        mapCtx.font = 'bold 12px monospace';
-        mapCtx.fillText('X', mx - 4, my + 4);
       });
 
       const curves = [];
@@ -1077,21 +1072,19 @@
           if (!u || !v) continue;
           const pu = worldToScreen(u.x, u.y);
           const pv = worldToScreen(v.x, v.y);
-          const curve = drawArrowCurve(mapCtx, pu.x, pu.y, pv.x, pv.y, '#38bdf8', 2.8, false, true);
-          curves.push(curve);
+          curves.push(drawArrowCurve(mapCtx, pu.x, pu.y, pv.x, pv.y, '#2f81f7', 2));
         }
       }
 
       if (state.activeSolution && state.activeSolution.search_trace && state.activeSolution.search_trace.visited_order.length) {
-        const visited = state.activeSolution.search_trace.visited_order;
-        visited.forEach((nid, idx) => {
+        state.activeSolution.search_trace.visited_order.forEach((nid, idx) => {
           const n = nodeMap[nid];
           if (!n) return;
           const p = worldToScreen(n.x, n.y);
           mapCtx.beginPath();
-          mapCtx.arc(p.x, p.y, 14 + Math.sin(ts * 0.005 + idx) * 2, 0, Math.PI * 2);
-          mapCtx.strokeStyle = 'rgba(168, 85, 247, 0.35)';
-          mapCtx.lineWidth = 1.5;
+          mapCtx.arc(p.x, p.y, 12 + Math.sin(ts * 0.004 + idx) * 1.5, 0, Math.PI * 2);
+          mapCtx.strokeStyle = 'rgba(210, 153, 34, 0.35)';
+          mapCtx.lineWidth = 1;
           mapCtx.stroke();
         });
       }
@@ -1102,33 +1095,35 @@
         const isDest = n.id === document.getElementById('destSelect').value && state.mode === 'point_to_point';
         const isPending = n.id === state.blockPendingNodeId;
 
-        let fill = '#38bdf8';
-        if (n.node_type === 'critical') fill = '#f43f5e';
-        else if (n.node_type === 'priority') fill = '#f59e0b';
-        if (isOrigin) fill = '#10b981';
-        if (isDest) fill = '#a855f7';
+        let fill = '#58a6ff';
+        if (n.node_type === 'critical') fill = '#f85149';
+        else if (n.node_type === 'priority') fill = '#d29922';
+        if (isOrigin) fill = '#3fb950';
+        if (isDest) fill = '#d2a8ff';
 
-        mapCtx.save();
-        if (n.id === state.hoveredNodeId || isPending) {
-          mapCtx.shadowColor = isPending ? '#ef4444' : '#38bdf8';
-          mapCtx.shadowBlur = 16;
-        }
         mapCtx.beginPath();
-        mapCtx.arc(p.x, p.y, isOrigin || isDest ? 9 : 7, 0, Math.PI * 2);
+        mapCtx.arc(p.x, p.y, isOrigin || isDest ? 7 : 5.5, 0, Math.PI * 2);
         mapCtx.fillStyle = fill;
         mapCtx.fill();
-        mapCtx.lineWidth = 2;
-        mapCtx.strokeStyle = isPending ? '#ef4444' : '#0f172a';
+        mapCtx.lineWidth = 1.5;
+        mapCtx.strokeStyle = isPending ? '#f85149' : '#0a0c10';
         mapCtx.stroke();
-        mapCtx.restore();
+
+        if (n.id === state.hoveredNodeId) {
+          mapCtx.beginPath();
+          mapCtx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+          mapCtx.strokeStyle = '#eef2f6';
+          mapCtx.lineWidth = 1;
+          mapCtx.stroke();
+        }
 
         if (document.getElementById('chkLabels').checked) {
-          mapCtx.fillStyle = '#e2e8f0';
-          mapCtx.font = '600 11px Inter, sans-serif';
-          mapCtx.fillText(n.name, p.x + 11, p.y - 4);
-          mapCtx.fillStyle = '#94a3b8';
-          mapCtx.font = '10px "JetBrains Mono", monospace';
-          mapCtx.fillText(`R:${n.risk} D:${n.demand}`, p.x + 11, p.y + 8);
+          mapCtx.fillStyle = '#eef2f6';
+          mapCtx.font = '500 11px "IBM Plex Sans", sans-serif';
+          mapCtx.fillText(n.name, p.x + 9, p.y - 3);
+          mapCtx.fillStyle = '#647084';
+          mapCtx.font = '10px "IBM Plex Mono", monospace';
+          mapCtx.fillText(`R${n.risk} D${n.demand}`, p.x + 9, p.y + 8);
         }
       });
 
@@ -1139,17 +1134,13 @@
         const vx = (1 - t) * (1 - t) * c.x1 + 2 * (1 - t) * t * c.cx + t * t * c.x2;
         const vy = (1 - t) * (1 - t) * c.y1 + 2 * (1 - t) * t * c.cy + t * t * c.y2;
 
-        mapCtx.save();
-        mapCtx.shadowColor = '#34d399';
-        mapCtx.shadowBlur = 14;
         mapCtx.beginPath();
-        mapCtx.arc(vx, vy, 7, 0, Math.PI * 2);
-        mapCtx.fillStyle = '#34d399';
+        mapCtx.arc(vx, vy, 5.5, 0, Math.PI * 2);
+        mapCtx.fillStyle = '#3fb950';
         mapCtx.fill();
         mapCtx.strokeStyle = '#ffffff';
-        mapCtx.lineWidth = 2;
+        mapCtx.lineWidth = 1.5;
         mapCtx.stroke();
-        mapCtx.restore();
 
         const pbEl = document.getElementById('hudPlayback');
         pbEl.classList.remove('hidden');
@@ -1165,11 +1156,13 @@
     document.getElementById('btnRunSolve').addEventListener('click', runComparison);
     document.getElementById('btnResetScenario').addEventListener('click', () => loadScenario(state.scenario.id));
     document.getElementById('btnFitView').addEventListener('click', fitView);
+    document.getElementById('btnZoomIn').addEventListener('click', () => { state.cam.scale = Math.min(200, state.cam.scale * 1.2); });
+    document.getElementById('btnZoomOut').addEventListener('click', () => { state.cam.scale = Math.max(12, state.cam.scale / 1.2); });
     document.getElementById('btnClearBlocked').addEventListener('click', () => { state.blockedEdges = []; renderBlockedList(); runComparison(); });
 
     document.getElementById('btnAnimate').addEventListener('click', () => {
       state.animating = !state.animating;
-      document.getElementById('btnAnimate').textContent = state.animating ? 'Pause Playback' : 'Play Route';
+      document.getElementById('btnAnimate').textContent = state.animating ? 'Pause' : 'Play';
     });
 
     ['wCost', 'wTime', 'wRisk'].forEach(id => {
@@ -1202,13 +1195,13 @@
         state.tool = btn.dataset.tool;
         state.blockPendingNodeId = null;
         document.querySelectorAll('.tool-btn').forEach(b => {
-          b.className = 'tool-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700';
+          b.className = 'tool-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white';
         });
-        btn.className = 'tool-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white';
+        btn.className = 'tool-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white';
         const hints = {
-          select: 'Drag nodes to move • Scroll to zoom • Drag canvas to pan',
-          add: 'Click empty map space to drop a new waypoint node',
-          block: 'Click two nodes sequentially to block/close the corridor between them'
+          select: 'Drag nodes to move · Scroll to zoom · Drag background to pan',
+          add: 'Click empty canvas to insert a waypoint node',
+          block: 'Click two nodes sequentially to toggle corridor closure'
         };
         document.getElementById('hudToolHint').textContent = hints[state.tool];
       });
@@ -1217,9 +1210,9 @@
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => {
-          b.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white';
+          b.className = 'tab-btn px-2.5 py-1 rounded-sm text-xs font-medium text-[#8490a3] hover:text-white';
         });
-        btn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        btn.className = 'tab-btn px-2.5 py-1 rounded-sm text-xs font-medium bg-[#232a36] text-white';
         document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
         document.getElementById(btn.dataset.tab).classList.remove('hidden');
         if (btn.dataset.tab === 'tabPareto') drawParetoChart();
