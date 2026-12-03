@@ -56,7 +56,9 @@ class GraphContext:
                 self.blocked_pairs.add((v, u))
 
         self.explicit_edges: Dict[Tuple[int, int], Edge] = {}
-        self.is_sparse_graph = len(scenario.edges) > 0 and not scenario.allow_implicit_edges
+        self.is_sparse_graph = len(scenario.edges) > 0 and (
+            not scenario.allow_implicit_edges or constraints.mode == "point_to_point"
+        )
         for edge in scenario.edges:
             if edge.source in self.id_to_idx and edge.target in self.id_to_idx:
                 u, v = self.id_to_idx[edge.source], self.id_to_idx[edge.target]

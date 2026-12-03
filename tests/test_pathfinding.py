@@ -63,6 +63,25 @@ def test_priority_changes_selected_flight_corridor():
     assert risk_res.cumulative_risk <= time_res.cumulative_risk
 
 
+def test_nexus_50_point_to_point_all_seven_solvers():
+    service = RoutePlannerService()
+    scenario = service.load_scenario("global_50_logistics_hub")
+    res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(
+            mode="point_to_point",
+            priority="time",
+            origin_id="nd_05",
+            destination_id="nd_49",
+        ),
+        include_pareto=True,
+    )
+    assert len(res.solutions) == 7
+    assert all(s.is_feasible for s in res.solutions)
+    explored_counts = {len(s.search_trace.visited_order) for s in res.solutions if s.search_trace}
+    assert len(explored_counts) >= 3
+
+
 def test_blocked_corridor_rerouting():
     service = RoutePlannerService()
     scenario = service.load_scenario("flight_corridor_network")

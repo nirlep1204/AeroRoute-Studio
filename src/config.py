@@ -20,6 +20,7 @@ class SolverSettings(BaseModel):
     sa_initial_temp: float = 5000.0
     sa_cooling_rate: float = 0.9992
     sa_iterations: int = 3500
+    pareto_sa_iterations: int = 1200
     sa_seed: int = 42
     ga_population: int = 48
     ga_generations: int = 75
@@ -30,6 +31,7 @@ class SolverSettings(BaseModel):
     greedy_distance_weight: float = 0.35
     brute_force_max_nodes: int = 10
     two_opt_max_passes: int = 250
+    pareto_two_opt_passes: int = 4
     pareto_weight_steps: int = 9
     penalty_window_violation: float = 1000.0
     penalty_capacity_violation: float = 1500.0

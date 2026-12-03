@@ -46,11 +46,28 @@ Select a priority (`balanced`, `money`, `time`, `risk`, `efficiency`, or `custom
 
 ## Included Benchmark Scenarios
 
-1. **`metro_22_checkpoints` (Default)**: 22-checkpoint Mega-City logistics network combining urgent critical-care hospitals, expressway tolls, industrial port corridors, and low-risk suburbs with high cost/time/risk variability.
-2. **`continental_18_hubs`**: 18-city multi-hub transcontinental air & freight network (`SEA` $\rightarrow$ `MIA`) with 39 sparse flight corridors, storm turbulence zones, and cheap multi-hop bypasses.
-3. **`urban_garbage_collection` (DAA Benchmark)**: 10-node Urban Route & Risk Optimization dataset (`Depot`, `Sector A`–`I`) with exact parity to the classic C++ benchmark (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `Greedy Risk = 214`, `Simulated Annealing Risk = 210`).
-4. **`flight_corridor_network`**: 11-hub North America air corridor graph (`SFO` $\rightarrow$ `JFK`).
-5. **`regional_supply_chain`**: 12-station autonomous fleet & drone cold-chain distribution network.
+1. **`global_50_logistics_hub` (Default — 50 Nodes)**: Large-scale 50-node, 141-corridor network featuring critical biohazard hubs, expressway toll multipliers (`0.42x–2.95x`), staggered time windows, and variable payload demands.
+2. **`metro_22_checkpoints`**: 22-checkpoint Mega-City logistics network with high cost/time/risk variability.
+3. **`continental_18_hubs`**: 18-city multi-hub transcontinental air & freight network (`SEA` $\rightarrow$ `MIA`) with 39 sparse flight corridors and turbulence zones.
+4. **`urban_garbage_collection` (DAA Benchmark)**: 10-node Urban Route & Risk Optimization dataset (`Depot`, `Sector A`–`I`) with exact parity to the classic C++ benchmark (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `Greedy Risk = 214`, `Simulated Annealing Risk = 210`).
+5. **`flight_corridor_network`**: 11-hub North America air corridor graph (`SFO` $\rightarrow$ `JFK`).
+6. **`regional_supply_chain`**: 12-station autonomous fleet & drone cold-chain distribution network.
+
+---
+
+## Verified 50-Node Benchmark Highlights (`Nexus-50`)
+
+- **Tour Mode (`Balanced` Priority)**:
+  - `Simulated Annealing + 2-Opt`: `445.81 km` | `12.20 h` | `$6,256.2` | `Risk 4,959.2` (**PASS**, Recommended)
+  - `Weighted Greedy`: `417.03 km` | `12.86 h` | `$6,218.2` | `Risk 5,013.1` (**PASS**)
+  - `Cheapest Insertion TSP`: `433.02 km` | `12.63 h` | `$6,042.7` | `Risk 6,107.6` (`FAIL 2`)
+  - `Nearest Neighbor`: `343.23 km` | `14.75 h` | `$5,643.2` | `Risk 7,450.0` (`FAIL 10`)
+  - `Prim's MST + Preorder`: `383.38 km` | `15.45 h` | `$6,146.2` | `Risk 7,240.5` (`FAIL 17`)
+  - `EDF Scheduler`: `1017.13 km` | `22.27 h` | `$15,183.2` | `Risk 5,200.0` (`FAIL 19`)
+- **Tour Mode (`Time` Priority)**:
+  - `Cheapest Insertion TSP` wins at **`11.72 h` (`PASS`)**, beating `Simulated Annealing` (`11.96 h`) and `Genetic Algorithm` (`13.49 h`).
+- **Corridor Mode (`nd_05` $\rightarrow$ `nd_49`)**:
+  - Under `Time` priority, `Constrained Pareto Label-Setting` discovers a **`3.64 h`** time-window-optimized path vs. `5.31 h` (`A*` / `Dijkstra`) and `5.54 h` (`Greedy Best-First`), while `Weighted A*` reduces node expansions from `50` (`Dijkstra`) to `9`.
 
 ---
 
@@ -61,6 +78,7 @@ RouteFlightPlanner/
 ├── .github/workflows/ci.yml
 ├── configs/config.yaml
 ├── data/scenarios/
+│   ├── global_50_logistics_hub.json
 │   ├── metro_22_checkpoints.json
 │   ├── continental_18_hubs.json
 │   ├── urban_garbage_collection.json

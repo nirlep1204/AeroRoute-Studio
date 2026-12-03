@@ -51,6 +51,21 @@ def test_metro_22_checkpoints_all_seven_tour_solvers():
     assert len(res.pareto_frontier) >= 2
 
 
+def test_nexus_50_checkpoints_all_seven_tour_solvers():
+    service = RoutePlannerService()
+    scenario = service.load_scenario("global_50_logistics_hub")
+    res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(mode="tour", priority="balanced"),
+        include_pareto=True,
+    )
+    assert len(res.solutions) == 7
+    assert res.recommended_algorithm is not None
+    assert len(res.pareto_frontier) >= 3
+    times = {round(s.total_time, 2) for s in res.solutions}
+    assert len(times) >= 5
+
+
 def test_capacity_and_time_window_constraints():
     service = RoutePlannerService()
     scenario = service.load_scenario("urban_garbage_collection")

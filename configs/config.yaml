@@ -3,13 +3,14 @@ app:
   version: "1.1.0"
   scenarios_dir: "data/scenarios"
   output_dir: "outputs"
-  default_scenario: "metro_22_checkpoints"
+  default_scenario: "global_50_logistics_hub"
 
 solver:
   default_mode: "tour"
   sa_initial_temp: 2500.0
   sa_cooling_rate: 0.996
   sa_iterations: 3500
+  pareto_sa_iterations: 1200
   sa_seed: 42
   ga_population: 48
   ga_generations: 75
@@ -20,6 +21,7 @@ solver:
   greedy_distance_weight: 0.35
   brute_force_max_nodes: 10
   two_opt_max_passes: 250
+  pareto_two_opt_passes: 4
   pareto_weight_steps: 9
   penalty_window_violation: 1000.0
   penalty_capacity_violation: 1500.0

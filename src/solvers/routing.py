@@ -451,6 +451,7 @@ def solve_greedy(
 def solve_simulated_annealing(
     ctx: GraphContext,
     override_weights: Optional[Tuple[float, float, float]] = None,
+    fast_mode: bool = False,
 ) -> RouteSolution:
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
@@ -473,7 +474,8 @@ def solve_simulated_annealing(
 
         temp = s_cfg.sa_initial_temp
         cooling = s_cfg.sa_cooling_rate
-        iters = s_cfg.sa_iterations
+        iters = s_cfg.pareto_sa_iterations if fast_mode else s_cfg.sa_iterations
+        max_2opt = s_cfg.pareto_two_opt_passes if fast_mode else (12 if m > 25 else s_cfg.two_opt_max_passes)
 
         for _ in range(iters):
             i = rng.randrange(m)
@@ -505,7 +507,7 @@ def solve_simulated_annealing(
 
             temp *= cooling
 
-        for _ in range(s_cfg.two_opt_max_passes):
+        for _ in range(max_2opt):
             improved = False
             for a in range(m - 1):
                 for b in range(a + 1, m):
@@ -558,14 +560,36 @@ def solve_cheapest_insertion(
         best_score = float("inf")
         best_node = unvisited[0]
         best_pos = 0
-        for cand in unvisited:
-            for pos in range(len(tour) + 1):
-                trial = tour[:pos] + [cand] + tour[pos:]
-                score = _fast_tour_score(trial, origin, tables, ctx, weights)
-                if score < best_score:
-                    best_score = score
-                    best_node = cand
-                    best_pos = pos
+        if len(unvisited) <= 18:
+            for cand in unvisited:
+                for pos in range(len(tour) + 1):
+                    trial = tour[:pos] + [cand] + tour[pos:]
+                    score = _fast_tour_score(trial, origin, tables, ctx, weights)
+                    if score < best_score:
+                        best_score = score
+                        best_node = cand
+                        best_pos = pos
+        else:
+            w_c, w_t, w_r = weights
+            w_sum = max(1e-9, w_c + w_t + w_r)
+            nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
+            _, t_mat, c_mat, er_mat, blk_mat, risks, _, _, tw_ends, _ = tables
+            for cand in unvisited:
+                for pos in range(len(tour) + 1):
+                    prev_n = origin if pos == 0 else tour[pos - 1]
+                    next_n = origin if pos == len(tour) else tour[pos]
+                    if blk_mat[prev_n][cand] or blk_mat[cand][next_n]:
+                        delta = 1e6
+                    else:
+                        dc = (c_mat[prev_n][cand] + c_mat[cand][next_n] - c_mat[prev_n][next_n]) / ctx.ref_cost
+                        dt = (t_mat[prev_n][cand] + t_mat[cand][next_n] - t_mat[prev_n][next_n]) / ctx.ref_time
+                        dr = (risks[cand] * (pos + 1) + er_mat[prev_n][cand] + er_mat[cand][next_n]) / ctx.ref_risk
+                        urgency = 0.05 * (tw_ends[cand] / 24.0)
+                        delta = nw_c * dc + nw_t * dt + nw_r * dr + nw_t * urgency
+                    if delta < best_score:
+                        best_score = delta
+                        best_node = cand
+                        best_pos = pos
         tour.insert(best_pos, best_node)
         unvisited.remove(best_node)
 
@@ -718,7 +742,7 @@ def compute_tour_pareto_frontier(ctx: GraphContext) -> List[ParetoPoint]:
         weight_configs.append((alpha * 0.5, alpha * 0.5, 1.0 - alpha, f"Sweep-{s + 1}"))
 
     for w_c, w_t, w_r, label in weight_configs:
-        sol = solve_simulated_annealing(ctx, override_weights=(w_c, w_t, w_r))
+        sol = solve_simulated_annealing(ctx, override_weights=(w_c, w_t, w_r), fast_mode=True)
         rt_key = tuple(sol.path_ids)
         if rt_key in seen_routes:
             continue
