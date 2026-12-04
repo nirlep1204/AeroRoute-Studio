@@ -19,7 +19,7 @@ def _precompute_fast_tables(ctx: GraphContext):
         for j in range(n):
             if i == j:
                 continue
-            em = ctx.get_edge(i, j)
+            em = ctx.get_tour_edge(i, j)
             t_mat[i][j] = em.travel_time
             c_mat[i][j] = em.cost
             er_mat[i][j] = em.edge_risk
@@ -117,14 +117,21 @@ def _build_solution(
     override_weights: Optional[Tuple[float, float, float]] = None,
     mst_edges: Optional[List[MSTEdge]] = None,
     mst_total_cost: Optional[float] = None,
+    theoretical_bound: Optional[str] = None,
 ) -> RouteSolution:
-    ev = ctx.evaluate_path(path_indices, mode="tour", override_weights=override_weights)
+    expanded_indices, serve_mask = ctx.expand_tour_indices(path_indices)
+    ev = ctx.evaluate_path(
+        expanded_indices,
+        mode="tour",
+        override_weights=override_weights,
+        serve_mask=serve_mask,
+    )
     return RouteSolution(
         algorithm=algorithm,
         display_name=display_name,
         mode="tour",
-        path_ids=[ctx.nodes[i].id for i in path_indices],
-        path_names=[ctx.nodes[i].name for i in path_indices],
+        path_ids=[ctx.nodes[i].id for i in expanded_indices],
+        path_names=[ctx.nodes[i].name for i in expanded_indices],
         total_distance=ev["total_distance"],
         total_time=ev["total_time"],
         total_cost=ev["total_cost"],
@@ -137,6 +144,7 @@ def _build_solution(
         schedule=ev["schedule"],
         mst_edges=mst_edges or [],
         mst_total_cost=mst_total_cost,
+        theoretical_bound=theoretical_bound,
     )
 
 
@@ -148,7 +156,8 @@ def solve_brute_force(
     max_n = ctx.solver_settings.brute_force_max_nodes
     origin = ctx.origin_idx
 
-    if ctx.n > max_n:
+    service_stops = ctx.service_indices
+    if len(service_stops) > max_n:
         sol = solve_simulated_annealing(ctx, override_weights=override_weights)
         sol.algorithm = "brute_force"
         sol.display_name = f"Brute Force (Delegated to SA for N>{max_n})"
@@ -170,21 +179,34 @@ def solve_brute_force(
     s_cfg = ctx.solver_settings
     enforce_tw = ctx.constraints.enforce_time_windows
     cap_excess = (
-        max(0.0, sum(demands) - ctx.capacity) if ctx.constraints.enforce_capacity else 0.0
+        max(0.0, sum(demands[i] for i in service_stops) - ctx.capacity)
+        if ctx.constraints.enforce_capacity
+        else 0.0
     )
     cap_penalty = cap_excess * s_cfg.penalty_capacity_violation
     max_budget = ctx.constraints.max_budget
     max_risk = ctx.constraints.max_risk
 
-    n = ctx.n
-    visited = [False] * n
+    other_stops = [i for i in service_stops if i != origin]
+    m = len(service_stops)
+    visited = {i: False for i in service_stops}
     visited[origin] = True
-    curr_path = [0] * (n + 1)
+    curr_path = [0] * (m + 1)
     curr_path[0] = origin
-    curr_path[n] = origin
+    curr_path[m] = origin
 
     seed_sol = solve_greedy(ctx, override_weights=weights)
-    seed_perm = [ctx.id_to_idx[nid] for nid in seed_sol.path_ids[1:-1]]
+    seen_seed = set()
+    seed_perm = []
+    other_set = set(other_stops)
+    for nid in seed_sol.path_ids:
+        idx = ctx.id_to_idx[nid]
+        if idx in other_set and idx not in seen_seed:
+            seen_seed.add(idx)
+            seed_perm.append(idx)
+    for idx in other_stops:
+        if idx not in seen_seed:
+            seed_perm.append(idx)
     best_score = _fast_tour_score(seed_perm, origin, tables, ctx, weights)
     best_path = [origin, *seed_perm, origin]
 
@@ -199,7 +221,7 @@ def solve_brute_force(
     ):
         nonlocal best_score, best_path
 
-        if step == n:
+        if step == m:
             if blk_mat[prev][origin]:
                 blk_cnt += 1
             f_cost = cum_cost + c_mat[prev][origin]
@@ -231,7 +253,7 @@ def solve_brute_force(
         if lb >= best_score:
             return
 
-        for v in range(n):
+        for v in other_stops:
             if visited[v]:
                 continue
             visited[v] = True
@@ -260,6 +282,7 @@ def solve_brute_force(
         best_path,
         elapsed_ms,
         override_weights=weights,
+        theoretical_bound="Exact Optimal",
     )
 
 
@@ -269,17 +292,18 @@ def solve_nearest_neighbor(
 ) -> RouteSolution:
     t0 = time.perf_counter()
     origin = ctx.origin_idx
-    visited = [False] * ctx.n
+    stops = ctx.service_indices
+    visited = {i: False for i in stops}
     visited[origin] = True
     path = [origin]
     curr = origin
 
-    for _ in range(ctx.n - 1):
+    for _ in range(len(stops) - 1):
         best_dist = float("inf")
         nxt = -1
-        for j in range(ctx.n):
+        for j in stops:
             if not visited[j]:
-                edge = ctx.get_edge(curr, j)
+                edge = ctx.get_tour_edge(curr, j)
                 eff_dist = edge.distance if not edge.blocked else edge.distance + 1e6
                 if eff_dist < best_dist:
                     best_dist = eff_dist
@@ -307,37 +331,37 @@ def solve_prims_mst(
     override_weights: Optional[Tuple[float, float, float]] = None,
 ) -> RouteSolution:
     t0 = time.perf_counter()
-    n = ctx.n
+    stops = ctx.service_indices
     origin = ctx.origin_idx
-    in_mst = [False] * n
-    key = [float("inf")] * n
-    parent = [-1] * n
+    in_mst = {i: False for i in stops}
+    key = {i: float("inf") for i in stops}
+    parent = {i: -1 for i in stops}
     key[origin] = 0.0
 
-    for _ in range(n):
+    for _ in range(len(stops)):
         u = -1
-        for j in range(n):
+        for j in stops:
             if not in_mst[j] and (u == -1 or key[j] < key[u]):
                 u = j
         if u == -1:
             break
         in_mst[u] = True
-        for v in range(n):
+        for v in stops:
             if not in_mst[v]:
-                edge = ctx.get_edge(u, v)
+                edge = ctx.get_tour_edge(u, v)
                 w_dist = edge.distance if not edge.blocked else edge.distance + 1e6
                 if w_dist < key[v]:
                     key[v] = w_dist
                     parent[v] = u
 
     mst_edges: List[MSTEdge] = []
-    tree_adj: Dict[int, List[int]] = {i: [] for i in range(n)}
+    tree_adj: Dict[int, List[int]] = {i: [] for i in stops}
     total_mst_cost = 0.0
 
-    for i in range(n):
+    for i in stops:
         if i != origin and parent[i] != -1:
             p = parent[i]
-            d = ctx.dist_matrix[p][i]
+            d = ctx.get_tour_edge(p, i).distance
             total_mst_cost += d
             tree_adj[p].append(i)
             tree_adj[i].append(p)
@@ -352,7 +376,7 @@ def solve_prims_mst(
             )
 
     for k in tree_adj:
-        tree_adj[k].sort(key=lambda x: ctx.dist_matrix[k][x])
+        tree_adj[k].sort(key=lambda x: ctx.get_tour_edge(k, x).distance)
 
     preorder: List[int] = []
     seen = set()
@@ -404,23 +428,24 @@ def solve_greedy(
         dw /= norm
 
     origin = ctx.origin_idx
-    visited = [False] * ctx.n
+    stops = ctx.service_indices
+    visited = {i: False for i in stops}
     visited[origin] = True
     path = [origin]
     curr = origin
 
-    for _ in range(ctx.n - 1):
+    for _ in range(len(stops) - 1):
         max_local_dist = 0.0
-        for j in range(ctx.n):
+        for j in stops:
             if not visited[j]:
-                max_local_dist = max(max_local_dist, ctx.dist_matrix[curr][j])
+                max_local_dist = max(max_local_dist, ctx.get_tour_edge(curr, j).distance)
         max_local_dist = max(1e-6, max_local_dist)
 
         best_score = -1e18
         nxt = -1
-        for j in range(ctx.n):
+        for j in stops:
             if not visited[j]:
-                edge = ctx.get_edge(curr, j)
+                edge = ctx.get_tour_edge(curr, j)
                 if edge.blocked:
                     score = -1e9
                 else:
@@ -452,6 +477,8 @@ def solve_simulated_annealing(
     ctx: GraphContext,
     override_weights: Optional[Tuple[float, float, float]] = None,
     fast_mode: bool = False,
+    progress_callback=None,
+    timeout_sec: Optional[float] = None,
 ) -> RouteSolution:
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
@@ -463,9 +490,26 @@ def solve_simulated_annealing(
     )
     tables = _precompute_fast_tables(ctx)
 
-    rng = random.Random(s_cfg.sa_seed)
-    curr_perm = [i for i in range(ctx.n) if i != origin]
+    seed = ctx.constraints.seed if ctx.constraints.seed is not None else s_cfg.sa_seed
+    rng = random.Random(seed)
+    curr_perm = [i for i in ctx.service_indices if i != origin]
     m = len(curr_perm)
+
+    # Warm-start with Cheapest Insertion when enabled and not inside fast Pareto sweep
+    if not fast_mode and ctx.constraints.warm_start and 3 <= m <= 35:
+        ci = solve_cheapest_insertion(ctx, override_weights=weights)
+        seen_w = set()
+        warm_perm = []
+        allowed_w = set(curr_perm)
+        for nid in ci.path_ids:
+            idx = ctx.id_to_idx[nid]
+            if idx in allowed_w and idx not in seen_w:
+                seen_w.add(idx)
+                warm_perm.append(idx)
+        for idx in curr_perm:
+            if idx not in seen_w:
+                warm_perm.append(idx)
+        curr_perm = warm_perm
 
     if m >= 2:
         curr_score = _fast_tour_score(curr_perm, origin, tables, ctx, weights)
@@ -477,7 +521,9 @@ def solve_simulated_annealing(
         iters = s_cfg.pareto_sa_iterations if fast_mode else s_cfg.sa_iterations
         max_2opt = s_cfg.pareto_two_opt_passes if fast_mode else (12 if m > 25 else s_cfg.two_opt_max_passes)
 
-        for _ in range(iters):
+        for step_idx in range(iters):
+            if timeout_sec is not None and (time.perf_counter() - t0) > timeout_sec:
+                break
             i = rng.randrange(m)
             j = rng.randrange(m)
             if i == j:
@@ -499,6 +545,8 @@ def solve_simulated_annealing(
                 if curr_score < best_score:
                     best_score = curr_score
                     best_perm = curr_perm.copy()
+                    if progress_callback is not None:
+                        progress_callback(step_idx, best_score, [origin, *best_perm, origin])
             else:
                 if use_two_opt:
                     curr_perm[a : b + 1] = reversed(curr_perm[a : b + 1])
@@ -548,11 +596,11 @@ def solve_cheapest_insertion(
     )
     tables = _precompute_fast_tables(ctx)
 
-    unvisited = [i for i in range(ctx.n) if i != origin]
+    unvisited = [i for i in ctx.service_indices if i != origin]
     if not unvisited:
         return _build_solution(ctx, "cheapest_insertion", "Cheapest Insertion TSP", [origin], 0.0)
 
-    furthest = max(unvisited, key=lambda idx: ctx.dist_matrix[origin][idx])
+    furthest = max(unvisited, key=lambda idx: ctx.get_tour_edge(origin, idx).distance)
     tour = [furthest]
     unvisited.remove(furthest)
 
@@ -616,12 +664,12 @@ def solve_edf_scheduler(
         ctx.constraints.weight_time,
         ctx.constraints.weight_risk,
     )
-    others = [i for i in range(ctx.n) if i != origin]
+    others = [i for i in ctx.service_indices if i != origin]
     others.sort(
         key=lambda idx: (
             ctx.nodes[idx].tw_end,
             ctx.nodes[idx].tw_start,
-            ctx.dist_matrix[origin][idx],
+            ctx.get_tour_edge(origin, idx).distance,
         )
     )
     full_path = [origin, *others, origin]
@@ -649,7 +697,8 @@ def solve_genetic(
         ctx.constraints.weight_risk,
     )
     tables = _precompute_fast_tables(ctx)
-    base_perm = [i for i in range(ctx.n) if i != origin]
+    base_perm = [i for i in ctx.service_indices if i != origin]
+    base_set = set(base_perm)
     m = len(base_perm)
 
     if m < 3:
@@ -663,15 +712,33 @@ def solve_genetic(
             override_weights=weights,
         )
 
-    rng = random.Random(s_cfg.ga_seed)
+    def _extract_service_perm(sol: RouteSolution) -> List[int]:
+        seen = set()
+        perm = []
+        for nid in sol.path_ids:
+            idx = ctx.id_to_idx[nid]
+            if idx in base_set and idx not in seen:
+                seen.add(idx)
+                perm.append(idx)
+        for idx in base_perm:
+            if idx not in seen:
+                perm.append(idx)
+        return perm
+
+    seed = ctx.constraints.seed if ctx.constraints.seed is not None else s_cfg.ga_seed
+    rng = random.Random(seed)
     pop_size = max(12, s_cfg.ga_population)
     population: List[List[int]] = []
 
     nn_sol = solve_nearest_neighbor(ctx, override_weights=weights)
-    population.append([ctx.id_to_idx[nid] for nid in nn_sol.path_ids[1:-1]])
+    population.append(_extract_service_perm(nn_sol))
 
     edf_sol = solve_edf_scheduler(ctx, override_weights=weights)
-    population.append([ctx.id_to_idx[nid] for nid in edf_sol.path_ids[1:-1]])
+    population.append(_extract_service_perm(edf_sol))
+
+    if ctx.constraints.warm_start and m <= 35:
+        ci_sol = solve_cheapest_insertion(ctx, override_weights=weights)
+        population.append(_extract_service_perm(ci_sol))
 
     while len(population) < pop_size:
         cand = base_perm.copy()

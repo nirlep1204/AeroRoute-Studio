@@ -1,103 +1,103 @@
-# AeroRoute Studio — Route, Flight & Logistics Planner
+# AeroRoute Studio — Urban Dispatch, SOTA VRP & Simulation Workbench
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![Typer & Rich](https://img.shields.io/badge/CLI-Typer%20%2B%20Rich-7928CA.svg?style=flat)](https://typer.tiangolo.com/)
+[![Mypy](https://img.shields.io/badge/type%20check-mypy-blue.svg?style=flat)](https://mypy-lang.org/)
+[![MapLibre GL](https://img.shields.io/badge/Real%20Maps-MapLibre%20GL-396CB2.svg?style=flat)](https://maplibre.org/)
 
-An interactive **Route, Flight & Logistics Optimization Studio** featuring real-time HTML5 Canvas graphics, constrained multi-objective pathfinding, scheduling timelines, and Pareto trade-off exploration—inspired by **Stanford CS248** interactive visualization projects and grounded in classic Design & Analysis of Algorithms (DAA) optimization benchmarks.
+An interactive **Route, Flight & Urban Dispatch Optimization Studio** combining classic graph algorithms, state-of-the-art vehicle routing (**PyVRP** & **Google OR-Tools**), event-driven congestion and reliability simulation, a **City Map Builder**, and **free MapLibre GL / OpenStreetMap** real-street maps.
 
----
-
-## Core Capabilities
-
-### 1. CS248-Inspired Interactive Map & Simulation Canvas
-- **Live Spatial Graph Editor**: Drag nodes in real time to recompute routes instantaneously, drop new waypoints onto the canvas, zoom/pan with smooth HiDPI rendering, and toggle **Risk Contour Heatmaps**, **Prim's MST Overlays**, and **Search Frontier Waves**.
-- **Corridor Closures & Rerouting**: Click any two nodes in **Block Corridor** mode to simulate road closures or no-fly airspace restrictions and watch every solver adapt.
-- **Animated Route Playback**: Play/pause live vehicle or aircraft traversal along smooth quadratic Bezier flight/route arcs with leg-by-leg HUD telemetry.
-
-### 2. Multi-Objective Algorithms & Priority Criteria
-Select a priority (`balanced`, `money`, `time`, `risk`, `efficiency`, or `custom` weights) and compare **7 specialized solvers** in each mode:
-
-- **Multi-Stop Tour & VRP Mode** (7–8 Solvers):
-  - **Simulated Annealing + 2-Opt Refinement**
-  - **Genetic Algorithm (Order Crossover OX1 + Elitism)**
-  - **Cheapest Insertion TSP**
-  - **Earliest Deadline First (EDF Time-Window Scheduler)**
-  - **Weighted Multi-Objective Greedy**
-  - **TSP Nearest Neighbor**
-  - **Prim's Minimum Spanning Tree + Preorder Tour**
-  - **Brute Force Branch-and-Bound (Exact Optimal)** for $N \le 10$
-- **Point-to-Point Flight / Corridor Mode** (7 Solvers):
-  - **A\* Informed Search** (admissible Euclidean heuristic + frontier trace)
-  - **Weighted A\* ($\epsilon=2.5$)** (fast heuristic focus)
-  - **Dijkstra Shortest Path**
-  - **Bidirectional Dijkstra** (meet-in-the-middle dual frontier)
-  - **Bellman-Ford Relaxation**
-  - **Greedy Best-First Search**
-  - **Constrained Pareto Label-Setting** (discovers non-dominated Cost vs. Time vs. Risk paths respecting max hops, budget, risk caps, and time windows)
-- **Operational Constraints & Gantt Schedule**:
-  - Tracks arrival time, early wait buffers, service duration, departure time, time-window violations, vehicle capacity limits, max budget, and max risk caps.
-
-### 3. Pareto Cost / Time / Risk Trade-Off Explorer
-- Adjust priority presets or normalized weights ($\alpha$ Cost, $\beta$ Time, $\gamma$ Risk) interactively or inspect the automatically generated **Pareto Frontier** scatter plot—click any Pareto point to visualize its route and Gantt schedule.
+![AeroRoute Studio UI Design Preview](docs/screenshots/aeroroute_dashboard.png)
 
 ---
 
-## Included Benchmark Scenarios
+## Core Architecture & Workspaces
 
-1. **`global_50_logistics_hub` (Default — 50 Nodes)**: Large-scale 50-node, 141-corridor network featuring critical biohazard hubs, expressway toll multipliers (`0.42x–2.95x`), staggered time windows, and variable payload demands.
-2. **`metro_22_checkpoints`**: 22-checkpoint Mega-City logistics network with high cost/time/risk variability.
-3. **`continental_18_hubs`**: 18-city multi-hub transcontinental air & freight network (`SEA` $\rightarrow$ `MIA`) with 39 sparse flight corridors and turbulence zones.
-4. **`urban_garbage_collection` (DAA Benchmark)**: 10-node Urban Route & Risk Optimization dataset (`Depot`, `Sector A`–`I`) with exact parity to the classic C++ benchmark (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `Greedy Risk = 214`, `Simulated Annealing Risk = 210`).
-5. **`flight_corridor_network`**: 11-hub North America air corridor graph (`SFO` $\rightarrow$ `JFK`).
-6. **`regional_supply_chain`**: 12-station autonomous fleet & drone cold-chain distribution network.
+The frontend is structured into modular ES modules (`src/static/js/*.js`) separated into three uncluttered workspaces inspired by Linear, Mapbox Studio, and Uber Movement:
 
----
-
-## Verified 50-Node Benchmark Highlights (`Nexus-50`)
-
-- **Tour Mode (`Balanced` Priority)**:
-  - `Simulated Annealing + 2-Opt`: `445.81 km` | `12.20 h` | `$6,256.2` | `Risk 4,959.2` (**PASS**, Recommended)
-  - `Weighted Greedy`: `417.03 km` | `12.86 h` | `$6,218.2` | `Risk 5,013.1` (**PASS**)
-  - `Cheapest Insertion TSP`: `433.02 km` | `12.63 h` | `$6,042.7` | `Risk 6,107.6` (`FAIL 2`)
-  - `Nearest Neighbor`: `343.23 km` | `14.75 h` | `$5,643.2` | `Risk 7,450.0` (`FAIL 10`)
-  - `Prim's MST + Preorder`: `383.38 km` | `15.45 h` | `$6,146.2` | `Risk 7,240.5` (`FAIL 17`)
-  - `EDF Scheduler`: `1017.13 km` | `22.27 h` | `$15,183.2` | `Risk 5,200.0` (`FAIL 19`)
-- **Tour Mode (`Time` Priority)**:
-  - `Cheapest Insertion TSP` wins at **`11.72 h` (`PASS`)**, beating `Simulated Annealing` (`11.96 h`) and `Genetic Algorithm` (`13.49 h`).
-- **Corridor Mode (`nd_05` $\rightarrow$ `nd_49`)**:
-  - Under `Time` priority, `Constrained Pareto Label-Setting` discovers a **`3.64 h`** time-window-optimized path vs. `5.31 h` (`A*` / `Dijkstra`) and `5.54 h` (`Greedy Best-First`), while `Weighted A*` reduces node expansions from `50` (`Dijkstra`) to `9`.
+1. **Dispatch Workspace**: Progressive-disclosure priority/constraint panels, real-time obstacle placement (`Roadblock`, `Accident`, `Construction`, `Flooding`) with before/after dashed diff overlays, **"Why This Route?"** constraint explainers, **Departure Time Advisor**, and a collapsible **Solver Benchmarks / Pareto Frontier / Gantt Schedule** drawer.
+2. **City Builder Workspace**: Author custom street networks with intersections (`standard`, `hub`, `priority`, `critical`, `transit_only`), roads/bridges/tunnels (`one_way` streets, speed/traffic/toll profiles), and terrain features (`river`, `pond`, `park`, `district`), complete with live reachability & orphan-node validation.
+3. **Simulation & Research Labs (`Sim Labs`)**: Dedicated workspace housing dynamic incident timelines, BPR traffic congestion assignment, Monte Carlo CVaR reliability analysis, hospital coverage isochrones, algorithm scaling curves, and OpenStreetMap imports—paired with a 1-click **Schematic Canvas / Real Map (MapLibre GL)** switcher and **Day / Night** themes.
 
 ---
 
-## Directory Structure
+## Algorithms & Optimization Engines
+
+### Point-to-Point & Research Pathfinding (`src/solvers/pathfinding.py`)
+- **Exact & Heuristic**: Dijkstra, A\* (admissible heuristic), Weighted A\* (bounded suboptimality $\le 2.5\times$ optimal), Bidirectional Dijkstra (directed reverse-graph search), and Bellman-Ford.
+- **Turn & Time-of-Day Aware**: Edge-based `(prev_node, curr_node)` turn restrictions (`prohibit_uturns`, `left_turn_penalty`), directed `one_way` corridors, and piecewise-positive **FIFO** rush-hour travel profiles (`compute_fifo_travel_time`).
+- **Tier 3 Scaling & Multi-Objective**:
+  - **ALT**: A\* with 4 farthest-point landmarks and triangle-inequality lower bounds.
+  - **Contraction Hierarchies (CH)**: Greedy edge-difference vertex ordering, bounded witness search, upward bidirectional queries, and shortcut unpacking (`ContractionHierarchyIndex`).
+  - **NAMOA\*** & **Constrained Pareto Label-Setting**: Multi-objective search yielding verified non-dominated Cost vs. Time vs. Risk trade-offs.
+  - **Yen's $k$-Shortest Paths**: Produces distinct primary/backup corridors (`Route A / B / C`).
+
+### Multi-Stop Tours & SOTA Fleet Dispatch (`src/solvers/routing.py`, `src/solvers/vrp_adapters.py`)
+- **Road-Network Metric Closure**: Precomputes all-pairs shortest street paths between service stops (`stop_role="serve"` vs `"transit"` junctions) and expands tour legs back into real street segments.
+- **SOTA Benchmarks & Optimality Gaps**: Interchangeable adapters (`list_vrp_backends`) for **PyVRP (HGS-VRPTW)** and **Google OR-Tools (VRPTW)** alongside Simulated Annealing + 2-Opt (Cheapest-Insertion warm-started), Genetic Algorithm (OX1), Cheapest Insertion, EDF, Weighted Greedy, Nearest Neighbor, Prim's MST, and Brute Force ($N \le 10$). Reports exact **Optimality Gap %** per solver.
+- **Multi-Vehicle Fleet Constraints**: Supports `num_vehicles`, multi-depot origins (`depot_ids`), shift limits (`vehicle_shift_hours`), mandatory driver breaks (`driver_break_after_hours`), load balancing, pickup-delivery pairs, and SSE anytime progress streaming (`/api/v1/solve/stream`).
+
+---
+
+## Simulation & Urban Analytics Labs (`src/simulation.py`)
+
+- **Event-Driven Dynamic Simulation (`POST /api/v1/simulate/dynamic`)**: Advances the vehicle over clock time, injects timed mid-route incidents, triggers online replanning from the vehicle's live junction, and provides a scrubbable frame timeline.
+- **BPR Congestion Equilibrium (`POST /api/v1/simulate/congestion`)**: Evaluates Bureau of Public Roads delay $t(f) = t_{\text{free}}(1 + 0.15(f/c)^4)$ across fleets of 10–200 vehicles, comparing **Selfish User Equilibrium** vs. **System-Optimal** routing (demonstrating bridge-closure detour jams).
+- **Stochastic Travel-Time Reliability (`POST /api/v1/analyze/reliability`)**: Runs Monte Carlo trials to compute Mean, $P_{95}$, $\text{CVaR}_{95}$ tail risk, and SLA arrival probability $P(T \le \text{SLA})$.
+- **Hospital Coverage & Station Siting (`POST /api/v1/analyze/coverage`)**: Generates response-time isochrone classifications (`fast`, `within_sla`, `exceeds_sla`) and solves greedy Max-Coverage / $p$-median placement for new EMS stations.
+- **Free Real Street Maps (`src/osm_import.py`)**: WGS84 Haversine distance routing rendered via **MapLibre GL JS + free OpenStreetMap / CARTO basemaps** (includes offline `manhattan_midtown` and `bengaluru_indiranagar` presets, plus optional live `osmnx` city import).
+
+---
+
+## Included Scenarios (`data/scenarios/`)
+
+- **`metro_city_dispatch.json`** (24 nodes): Predefined urban ambulance/logistics street network with bridges, tunnels, river, parks, `one_way` streets, `transit_only` junctions, default construction blockage, and rush-hour FIFO profile.
+- **`manhattan_midtown.json`** (10 nodes): Real WGS84 Midtown Manhattan street grid (`Penn Station` $\rightarrow$ `Bellevue Hospital`).
+- **`bengaluru_indiranagar.json`** (6 nodes): Real WGS84 Bengaluru corridor (`MG Road` $\rightarrow$ `Manipal Hospital`).
+- **`global_50_logistics_hub.json`** (50 nodes): Large-scale 50-hub, 141-corridor logistics network.
+- **`metro_22_checkpoints.json`** (22 nodes): Dense urban checkpoint network with tight cost/risk trade-offs.
+- **`continental_18_hubs.json`** & **`flight_corridor_network.json`**: Multi-hub air & freight corridor graphs.
+- **`urban_garbage_collection.json`** (10 nodes) & **`regional_supply_chain.json`** (12 nodes): Classic DAA & cold-chain benchmarks (`Brute Force Risk = 210`, `NN Dist = 34.0966`, `Prim's MST = 26.324`, `SA Risk = 210`).
+
+---
+
+## Repository Layout
 
 ```text
 RouteFlightPlanner/
-├── .github/workflows/ci.yml
-├── configs/config.yaml
-├── data/scenarios/
-│   ├── global_50_logistics_hub.json
-│   ├── metro_22_checkpoints.json
-│   ├── continental_18_hubs.json
-│   ├── urban_garbage_collection.json
-│   ├── flight_corridor_network.json
-│   └── regional_supply_chain.json
+├── .github/workflows/ci.yml        # Ruff, Mypy, OpenAPI check, Pytest coverage
+├── configs/config.yaml             # Default solver, penalty & scenario config
+├── data/scenarios/                 # Versioned JSON scenarios + SQLite scenarios.db
+├── docs/                           # OpenAPI schema + UI screenshots
+├── scripts/generate_api_client.py  # Exports OpenAPI JSON & TypeScript types
 ├── src/
 │   ├── solvers/
-│   │   ├── pathfinding.py
-│   │   └── routing.py
-│   ├── static/index.html
-│   ├── api.py
-│   ├── cli.py
-│   ├── config.py
-│   ├── graph.py
-│   ├── planner.py
-│   └── schema.py
+│   │   ├── pathfinding.py          # Dijkstra, A*, Weighted A*, ALT, CH, NAMOA*, Yen K-Paths
+│   │   ├── routing.py              # Metric-closure TSP/VRP heuristics, warm starts & 2-Opt
+│   │   ├── vrp_adapters.py         # PyVRP, OR-Tools & multi-vehicle fleet dispatcher
+│   │   └── scaling.py              # Multi-size graph benchmark generator
+│   ├── static/
+│   │   ├── index.html              # Uncluttered Dispatch, City Builder & Sim Labs UI
+│   │   └── js/                     # Modular ES frontend (api, builder, labs, main, realMap, renderer, state)
+│   ├── api.py                      # FastAPI REST & SSE endpoints
+│   ├── cli.py                      # Typer + Rich CLI
+│   ├── config.py                   # Pydantic YAML/Env config
+│   ├── graph.py                    # GraphContext, FIFO curves, Haversine, turn & metric closure
+│   ├── osm_import.py               # OSMnx + curated WGS84 street presets
+│   ├── planner.py                  # Unified solver, explainer & simulation orchestrator
+│   ├── schema.py                   # Pydantic v2 models (v2.0)
+│   ├── simulation.py               # Dynamic incidents, BPR congestion, CVaR & coverage engines
+│   └── storage.py                  # SQLite scenario persistence store
 ├── tests/
-├── Dockerfile
-├── Makefile
+│   ├── test_api_cli.py             # API, CLI, VRP backends & path-traversal security tests
+│   ├── test_benchmarks.py          # pytest-benchmark microbenchmarks
+│   ├── test_config.py              # YAML configuration tests
+│   ├── test_pathfinding.py         # Routing, directed one-ways, fleet & FIFO tests
+│   ├── test_properties.py          # Hypothesis property tests (FIFO, A* parity, Pareto non-dominance)
+│   ├── test_solvers.py             # DAA benchmark parity & constraint checks
+│   ├── test_tier2_4.py             # Dynamic sim, BPR, CVaR, coverage, ALT/CH/SSE & SQLite tests
+│   └── e2e/test_e2e_ui.py          # Optional Playwright UI smoke test
 ├── pyproject.toml
 ├── requirements.txt
 └── README.md
@@ -105,29 +105,32 @@ RouteFlightPlanner/
 
 ---
 
-## Quick Start
+## Quick Start & Verification
 
 ### 1. Install
 ```bash
 pip install -r requirements.txt
 pip install -e .
 ```
+*(Optional)* For arbitrary live OpenStreetMap city downloads: `pip install osmnx`. For browser E2E tests: `pip install playwright && playwright install chromium`.
 
-### 2. Launch Interactive Studio (Web UI + API)
+### 2. Run Web Studio & OpenAPI Docs
 ```bash
 uvicorn src.api:app --host 0.0.0.0 --port 8000 --reload
 ```
-Open **`http://localhost:8000`** in your browser. OpenAPI documentation is available at **`http://localhost:8000/docs`**.
+Open **`http://localhost:8000`** for the UI or **`http://localhost:8000/docs`** for Swagger/OpenAPI.
 
-### 3. Run Terminal CLI
+### 3. CLI Usage
 ```bash
 python -m src.cli scenarios
 python -m src.cli compare --scenario urban_garbage_collection --w-cost 0 --w-time 0 --w-risk 1
-python -m src.cli compare --scenario flight_corridor_network --mode point_to_point
+python -m src.cli compare --scenario metro_city_dispatch --mode point_to_point
 ```
 
-### 4. Testing & Linting
+### 4. Lint, Type Check, Codegen & Tests
 ```bash
+python -m scripts.generate_api_client
 ruff check .
-pytest tests/ -v
+mypy src --ignore-missing-imports
+pytest tests/ -v --cov=src --cov-report=term-missing
 ```

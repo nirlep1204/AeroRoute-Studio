@@ -1,27 +1,26 @@
 # Resume-Ready Project Summary & Bullet Points
 
-Copy and adapt these directly onto your resume or GitHub pinned repo description.
+Copy and adapt these directly onto your resume, portfolio, or GitHub pinned repository description.
 
 ---
 
 ## Project Header
 
-**AEROROUTE STUDIO — Multi-Objective Route, Flight & Logistics Planner**  
-*Python, FastAPI, Pydantic, HTML5 Canvas, Graph Algorithms, Simulated Annealing, Genetic Algorithms, A\* Search*  
-[GitHub Repository Link]
+**AEROROUTE STUDIO v2.0 — Multi-Objective Routing, SOTA VRP Benchmarking & Real-Map Simulation Workbench**  
+*Python, FastAPI, Pydantic v2, ES Modules, MapLibre GL JS, HTML5 Canvas, PyVRP, Google OR-Tools, SQLite, Hypothesis, Ruff, Mypy, GitHub Actions*
 
 ---
 
 ## Option A: Concise 3-Bullet Format (Best for 1-Page Tech Resumes)
 
-- Engineered an interactive **multi-objective pathfinding and fleet scheduling platform** evaluating **14 graph & metaheuristic algorithms** (A\*, Weighted A\*, Dijkstra, Bidirectional Search, Bellman-Ford, Constrained Pareto Label-Setting, Simulated Annealing + 2-Opt, Genetic Algorithm OX1, Cheapest Insertion, EDF, Prim's MST) across networks up to **50 nodes and 141 weighted corridors**.
-- Designed a **Stanford CS248-inspired HTML5 Canvas workbench** supporting real-time drag-and-drop waypoint editing, risk-contour heatmaps, blocked corridor rerouting, animated Bezier route playback, Gantt time-window timelines, and interactive **Cost / Time / Risk Pareto frontier** trade-off charts.
-- Built a constraint evaluation engine enforcing **time windows, payload capacity, budgets, and risk caps**, achieving feasible 50-checkpoint routing in **< 0.65 s** via hybrid Simulated Annealing + 2-Opt while reducing cumulative risk exposure by **34%** vs. nearest-neighbor baselines.
+- **Built AeroRoute Studio**, an interactive full-stack dispatch and logistics workbench (FastAPI, Python, ES Modules, MapLibre GL JS) benchmarking **18+ pathfinding, heuristic, and SOTA VRP solvers** (**PyVRP HGS-VRPTW**, **Google OR-Tools**, **Contraction Hierarchies**, **ALT Landmarks**, **NAMOA\***, **Yen's $k$-Shortest Paths**, Simulated Annealing + 2-Opt, Genetic Algorithm OX1) across real WGS84 street grids and 50-node / 141-corridor networks.
+- **Engineered realistic urban routing & fleet mechanics** featuring Dijkstra metric-closure tours over sparse road graphs (`transit_only` junctions), directed `one_way` turn graphs (U-turn bans, left-turn penalties), piecewise time-of-day **FIFO** speeds with departure-time recommendations, and multi-vehicle fleet shifts/breaks/load-balancing with SSE progressive streaming.
+- **Implemented Tier 2–4 simulation labs & rigorous CI**, including event-driven mid-route incident replanning, Selfish vs. System-Optimal **BPR congestion** equilibrium, Monte Carlo **$\text{CVaR}_{95}$** reliability analysis, greedy max-coverage hospital siting, SQLite versioning, OpenAPI TypeScript codegen, and **Hypothesis** + `pytest-benchmark` + `mypy` + `ruff` CI checks.
 
 ---
 
-## Option B: DAA / Algorithmic Optimization Emphasis
+## Option B: Backend Systems & Operations Research Emphasis
 
-- **Multi-Objective Logistics & Air Corridor Engine**: Built a FastAPI + Typer/Rich optimization workbench supporting both **Multi-Stop VRP/TSP Tours** and **Point-to-Point Corridor Pathfinding** with YAML-driven `pydantic-settings` configuration.
-- **Exact & Heuristic Benchmarking**: Achieved exact parity with theoretical **Branch-and-Bound Brute Force** on 10-node DAA benchmarks (`Risk = 210`, `Prim's MST = 26.324`) and scaled with **Order Crossover Genetic Algorithms, 2-Opt Simulated Annealing, and Constrained Pareto Label-Setting** across 22- and 50-node high-variability networks.
-- **CI/CD & Test Automation**: Verified correctness across **Pytest**, **Ruff**, **Docker (multi-stage non-root)**, and **GitHub Actions CI** with automated CSV/JSON schedule exports.
+- **SOTA VRP Benchmarking & Research Pathfinding (`PyVRP` + `OR-Tools` + `CH`/`ALT`/`NAMOA*`)**: Unified classic heuristics (Cheapest Insertion warm starts, 2-Opt SA, OX1 GA) with industrial VRPTW solvers to report live optimality gaps and Contraction Hierarchies / ALT scaling benchmarks over directed, time-dependent street graphs.
+- **Dynamic Simulation, Congestion & Risk Lab (`src/simulation.py`)**: Built an event-driven simulation timeline for mid-route obstacle closures, BPR link-delay congestion comparisons (detour bridge jam modeling), stochastic travel-time Monte Carlo **$\text{CVaR}_{95}$** SLA scoring, and hospital response-time isochrones + station siting.
+- **Full-Stack Quality, Geospatial & Security**: Modularized vanilla ES frontend into 7 modules integrated with free **MapLibre GL / OpenStreetMap** tiles and a **City Map Builder** (with live graph reachability validation), backed by SQLite + JSON schema versioning, path-traversal sanitization tests, OpenAPI client generation, and GitHub Actions CI.

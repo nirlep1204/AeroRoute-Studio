@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional, cast
 
 import typer
 import uvicorn
@@ -70,10 +70,14 @@ def compare(
         console.print(f"[bold red]Error:[/bold red] {exc}")
         raise typer.Exit(code=1) from exc
 
-    active_mode = mode or scenario.default_mode
+    active_mode = cast(Literal["tour", "point_to_point"], mode or scenario.default_mode)
+    active_priority = cast(
+        Literal["balanced", "money", "time", "risk", "efficiency", "custom"],
+        priority,
+    )
     constraints = PlanningConstraints(
         mode=active_mode,
-        priority=priority,
+        priority=active_priority,
         weight_cost=weight_cost,
         weight_time=weight_time,
         weight_risk=weight_risk,

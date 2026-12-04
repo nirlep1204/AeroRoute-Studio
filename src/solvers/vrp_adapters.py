@@ -1,0 +1,472 @@
+import importlib.util
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.graph import GraphContext
+from src.schema import RouteSolution, ScheduleStop, VehicleRoute
+
+try:
+    import pyvrp
+    from pyvrp.stop import MaxRuntime
+
+    HAS_PYVRP = True
+except ImportError:
+    HAS_PYVRP = False
+
+try:
+    from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+
+    HAS_ORTOOLS = True
+except ImportError:
+    HAS_ORTOOLS = False
+
+
+def list_vrp_backends() -> List[Dict[str, object]]:
+    """Return available interchangeable VRP solver adapters (vrp-model style)."""
+    return [
+        {"id": "pyvrp", "name": "PyVRP (HGS-VRPTW)", "available": HAS_PYVRP},
+        {"id": "ortools", "name": "OR-Tools (VRPTW)", "available": HAS_ORTOOLS},
+        {
+            "id": "vroom",
+            "name": "VROOM",
+            "available": importlib.util.find_spec("vroom") is not None,
+        },
+        {
+            "id": "nextroute",
+            "name": "Nextroute",
+            "available": importlib.util.find_spec("nextroute") is not None,
+        },
+    ]
+
+
+def _resolve_depots(ctx: GraphContext) -> List[int]:
+    depots: List[int] = []
+    for did in ctx.constraints.depot_ids:
+        if did in ctx.id_to_idx and ctx.id_to_idx[did] not in depots:
+            depots.append(ctx.id_to_idx[did])
+    if not depots:
+        depots = [ctx.origin_idx]
+    return depots
+
+
+def _assemble_fleet_solution(
+    ctx: GraphContext,
+    algorithm: str,
+    display_name: str,
+    raw_routes: List[Tuple[int, List[int]]],
+    elapsed_ms: float,
+    theoretical_bound: Optional[str] = None,
+) -> RouteSolution:
+    """Evaluate per-vehicle routes (expanding metric closure legs) into a unified RouteSolution."""
+    vehicle_routes: List[VehicleRoute] = []
+    merged_schedule: List[ScheduleStop] = []
+    combined_path_ids: List[str] = []
+    combined_path_names: List[str] = []
+    violations: List[str] = []
+
+    tot_dist = 0.0
+    tot_cost = 0.0
+    tot_risk = 0.0
+    tot_load = 0.0
+    max_time = 0.0
+    loads: List[float] = []
+
+    for v_num, (depot_idx, seq) in enumerate(raw_routes, start=1):
+        if len(seq) < 2:
+            continue
+        expanded, serve_mask = ctx.expand_tour_indices(seq)
+        ev = ctx.evaluate_path(expanded, mode="tour", serve_mask=serve_mask, vehicle_id=v_num)
+
+        tot_dist += ev["total_distance"]
+        tot_cost += ev["total_cost"]
+        tot_risk += ev["cumulative_risk"]
+        tot_load += ev["total_load"]
+        max_time = max(max_time, ev["total_time"])
+        loads.append(ev["total_load"])
+        violations.extend([f"[V{v_num}] {v}" for v in ev["violations"]])
+
+        p_ids = [ctx.nodes[i].id for i in expanded]
+        p_names = [ctx.nodes[i].name for i in expanded]
+        vehicle_routes.append(
+            VehicleRoute(
+                vehicle_id=v_num,
+                depot_id=ctx.nodes[depot_idx].id,
+                path_ids=p_ids,
+                path_names=p_names,
+                total_distance=ev["total_distance"],
+                total_time=ev["total_time"],
+                total_cost=ev["total_cost"],
+                total_load=ev["total_load"],
+                breaks_taken=ev.get("breaks_taken", 0),
+                schedule=ev["schedule"],
+            )
+        )
+        merged_schedule.extend(ev["schedule"])
+        if not combined_path_ids:
+            combined_path_ids = p_ids
+            combined_path_names = p_names
+
+    if len(vehicle_routes) == 1:
+        vr = vehicle_routes[0]
+        expanded, serve_mask = ctx.expand_tour_indices(raw_routes[0][1])
+        ev = ctx.evaluate_path(expanded, mode="tour", serve_mask=serve_mask, vehicle_id=1)
+        return RouteSolution(
+            algorithm=algorithm,
+            display_name=display_name,
+            mode="tour",
+            path_ids=vr.path_ids,
+            path_names=vr.path_names,
+            total_distance=ev["total_distance"],
+            total_time=ev["total_time"],
+            total_cost=ev["total_cost"],
+            cumulative_risk=ev["cumulative_risk"],
+            total_load=ev["total_load"],
+            objective_score=ev["objective_score"],
+            runtime_ms=round(elapsed_ms, 3),
+            is_feasible=ev["is_feasible"],
+            violations=ev["violations"],
+            schedule=ev["schedule"],
+            theoretical_bound=theoretical_bound,
+            vehicle_routes=vehicle_routes,
+        )
+
+    w_c, w_t, w_r = (
+        ctx.constraints.weight_cost,
+        ctx.constraints.weight_time,
+        ctx.constraints.weight_risk,
+    )
+    w_sum = max(1e-9, w_c + w_t + w_r)
+    nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
+    load_imbalance = (max(loads) - min(loads)) / max(1.0, ctx.capacity) if len(loads) > 1 else 0.0
+    balance_term = 0.08 * load_imbalance if ctx.constraints.balance_loads else 0.0
+    obj = (
+        nw_c * (tot_cost / ctx.ref_cost)
+        + nw_t * (max_time / ctx.ref_time)
+        + nw_r * (tot_risk / ctx.ref_risk)
+        + balance_term
+        + len(violations) * 50.0
+    )
+    return RouteSolution(
+        algorithm=algorithm,
+        display_name=display_name,
+        mode="tour",
+        path_ids=combined_path_ids,
+        path_names=combined_path_names,
+        total_distance=round(tot_dist, 4),
+        total_time=round(max_time, 3),
+        total_cost=round(tot_cost, 2),
+        cumulative_risk=round(tot_risk, 2),
+        total_load=round(tot_load, 2),
+        objective_score=round(obj, 4),
+        runtime_ms=round(elapsed_ms, 3),
+        is_feasible=len(violations) == 0 and len(vehicle_routes) > 0,
+        violations=violations if vehicle_routes else ["No feasible vehicle routes found"],
+        schedule=merged_schedule,
+        theoretical_bound=theoretical_bound,
+        vehicle_routes=vehicle_routes,
+    )
+
+
+def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
+    t0 = time.perf_counter()
+    if not HAS_PYVRP:
+        return solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (Unavailable Fallback)")
+
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+
+    if not clients:
+        return _assemble_fleet_solution(
+            ctx, "pyvrp", "PyVRP (HGS-VRPTW)", [(depots[0], [depots[0]])], (time.perf_counter() - t0) * 1000.0
+        )
+
+    scale = 100
+    m = pyvrp.Model()
+    loc_by_idx: Dict[int, Any] = {}
+    depot_objs: List[Tuple[int, Any]] = []
+
+    enforce_tw = ctx.constraints.enforce_time_windows
+    enforce_cap = ctx.constraints.enforce_capacity
+    start_t_scaled = int(round(ctx.start_time * scale))
+    max_tw_default = 2400 * scale
+
+    for d_idx in depots:
+        n = ctx.nodes[d_idx]
+        loc = m.add_location(x=int(round(n.x * scale)), y=int(round(n.y * scale)))
+        tw_e = max(start_t_scaled, int(round(n.tw_start * scale))) if enforce_tw else 0
+        tw_l = int(round(n.tw_end * scale)) if enforce_tw else max_tw_default
+        dep = m.add_depot(loc, tw_early=tw_e, tw_late=max(tw_e, tw_l), service_duration=int(round(n.service_time * scale)), name=n.id)
+        loc_by_idx[d_idx] = loc
+        depot_objs.append((d_idx, dep))
+
+    for c_idx in clients:
+        n = ctx.nodes[c_idx]
+        loc = m.add_location(x=int(round(n.x * scale)), y=int(round(n.y * scale)))
+        dem = max(0, int(round(n.demand * 10))) if enforce_cap else 0
+        tw_e = int(round(n.tw_start * scale)) if enforce_tw else 0
+        tw_l = int(round(n.tw_end * scale)) if enforce_tw else max_tw_default
+        m.add_client(
+            loc,
+            delivery=[dem],
+            service_duration=int(round(n.service_time * scale)),
+            tw_early=tw_e,
+            tw_late=max(tw_e, tw_l),
+            name=n.id,
+        )
+        loc_by_idx[c_idx] = loc
+
+    num_veh = max(1, ctx.constraints.num_vehicles)
+    cap_scaled = max(1, int(round(ctx.capacity * 10))) if enforce_cap else 10**7
+    shift_scaled = (
+        int(round(ctx.constraints.vehicle_shift_hours * scale))
+        if ctx.constraints.vehicle_shift_hours is not None
+        else max_tw_default
+    )
+    w_c, w_t, w_r = ctx.constraints.weight_cost, ctx.constraints.weight_time, ctx.constraints.weight_risk
+    w_sum = max(1e-9, w_c + w_t + w_r)
+    unit_dc = max(1, int(round((w_c / w_sum) * 100)))
+    unit_tc = max(1, int(round(((w_t + 0.5 * w_r) / w_sum) * 100)))
+
+    for k, (d_idx, dep_obj) in enumerate(depot_objs):
+        v_count = num_veh // len(depot_objs) + (1 if k < (num_veh % len(depot_objs)) else 0)
+        if v_count <= 0:
+            continue
+        m.add_vehicle_type(
+            num_available=v_count,
+            capacity=[cap_scaled],
+            start_depot=dep_obj,
+            end_depot=dep_obj,
+            tw_early=start_t_scaled,
+            tw_late=max_tw_default,
+            shift_duration=shift_scaled,
+            unit_distance_cost=unit_dc,
+            unit_duration_cost=unit_tc,
+            name=f"veh_{d_idx}",
+        )
+
+    all_nodes = depots + clients
+    for u in all_nodes:
+        for v in all_nodes:
+            if u == v:
+                continue
+            em = ctx.get_tour_edge(u, v)
+            if em.blocked:
+                continue
+            dist_i = max(1, int(round((em.cost / max(0.1, ctx.cost_per_dist)) * scale)))
+            dur_i = max(1, int(round(em.travel_time * scale)))
+            m.add_edge(loc_by_idx[u], loc_by_idx[v], distance=dist_i, duration=dur_i)
+
+    res = m.solve(stop=MaxRuntime(runtime_sec), seed=ctx.solver_settings.sa_seed, display=False)
+    raw_routes: List[Tuple[int, List[int]]] = []
+    for rt in res.best.routes():
+        dep_graph_idx = depots[rt.start_depot()]
+        visits = [clients[act.idx] for act in rt if act.is_client()]
+        if visits:
+            raw_routes.append((dep_graph_idx, [dep_graph_idx, *visits, dep_graph_idx]))
+
+    if not raw_routes:
+        return solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (HGS-VRPTW)")
+
+    elapsed = (time.perf_counter() - t0) * 1000.0
+    return _assemble_fleet_solution(
+        ctx,
+        "pyvrp",
+        "PyVRP (HGS-VRPTW)",
+        raw_routes,
+        elapsed,
+        theoretical_bound="SOTA HGS",
+    )
+
+
+def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
+    t0 = time.perf_counter()
+    if not HAS_ORTOOLS:
+        return solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (Unavailable Fallback)")
+
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+    ordered = depots + clients
+    if not clients:
+        return _assemble_fleet_solution(
+            ctx, "ortools", "OR-Tools (VRPTW)", [(depots[0], [depots[0]])], (time.perf_counter() - t0) * 1000.0
+        )
+
+    graph_to_pos = {g_idx: pos for pos, g_idx in enumerate(ordered)}
+    num_veh = max(1, ctx.constraints.num_vehicles)
+    starts = [graph_to_pos[depots[k % len(depots)]] for k in range(num_veh)]
+    ends = list(starts)
+
+    manager = pywrapcp.RoutingIndexManager(len(ordered), num_veh, starts, ends)
+    routing = pywrapcp.RoutingModel(manager)
+
+    scale = 100
+    w_c, w_t, w_r = ctx.constraints.weight_cost, ctx.constraints.weight_time, ctx.constraints.weight_risk
+    w_sum = max(1e-9, w_c + w_t + w_r)
+    nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
+
+    def cost_cb(from_index: int, to_index: int) -> int:
+        u = ordered[manager.IndexToNode(from_index)]
+        v = ordered[manager.IndexToNode(to_index)]
+        if u == v:
+            return 0
+        em = ctx.get_tour_edge(u, v)
+        if em.blocked:
+            return 10**8
+        obj_val = (
+            nw_c * (em.cost / ctx.ref_cost)
+            + nw_t * (em.travel_time / ctx.ref_time)
+            + nw_r * ((ctx.nodes[v].risk + em.edge_risk) / ctx.ref_risk)
+        )
+        return max(1, int(round(obj_val * 10000)))
+
+    transit_cb_idx = routing.RegisterTransitCallback(cost_cb)
+    routing.SetArcCostEvaluatorOfAllVehicles(transit_cb_idx)
+
+    # Time Dimension
+    def time_cb(from_index: int, to_index: int) -> int:
+        u = ordered[manager.IndexToNode(from_index)]
+        v = ordered[manager.IndexToNode(to_index)]
+        svc = int(round(ctx.nodes[u].service_time * scale))
+        if u == v:
+            return svc
+        em = ctx.get_tour_edge(u, v)
+        travel = int(round(em.travel_time * scale)) if not em.blocked else 10**6
+        return svc + travel
+
+    time_cb_idx = routing.RegisterTransitCallback(time_cb)
+    horizon = 48 * scale
+    routing.AddDimension(time_cb_idx, horizon, horizon, False, "Time")
+    time_dim = routing.GetDimensionOrDie("Time")
+
+    start_scaled = int(round(ctx.start_time * scale))
+    enforce_tw = ctx.constraints.enforce_time_windows
+    for pos, g_idx in enumerate(ordered):
+        node = ctx.nodes[g_idx]
+        if g_idx in depot_set:
+            continue
+        idx = manager.NodeToIndex(pos)
+        if enforce_tw:
+            time_dim.CumulVar(idx).SetRange(
+                max(start_scaled, int(round(node.tw_start * scale))),
+                max(start_scaled, int(round(node.tw_end * scale))),
+            )
+
+    for v_id in range(num_veh):
+        time_dim.CumulVar(routing.Start(v_id)).SetRange(start_scaled, start_scaled)
+        if ctx.constraints.vehicle_shift_hours is not None:
+            shift_end = start_scaled + int(round(ctx.constraints.vehicle_shift_hours * scale))
+            time_dim.CumulVar(routing.End(v_id)).SetMax(shift_end)
+
+    # Capacity Dimension + optional load balancing
+    def demand_cb(from_index: int) -> int:
+        u = ordered[manager.IndexToNode(from_index)]
+        return 0 if u in depot_set else max(0, int(round(ctx.nodes[u].demand * 10)))
+
+    demand_cb_idx = routing.RegisterUnaryTransitCallback(demand_cb)
+    cap_val = max(1, int(round(ctx.capacity * 10))) if ctx.constraints.enforce_capacity else 10**7
+    routing.AddDimensionWithVehicleCapacity(demand_cb_idx, 0, [cap_val] * num_veh, True, "Capacity")
+    cap_dim = routing.GetDimensionOrDie("Capacity")
+    if ctx.constraints.balance_loads and num_veh > 1:
+        cap_dim.SetGlobalSpanCostCoefficient(50)
+
+    # Pickup & Delivery pairs
+    for pair in ctx.constraints.pickup_delivery_pairs:
+        if len(pair) == 2 and pair[0] in ctx.id_to_idx and pair[1] in ctx.id_to_idx:
+            p_g, d_g = ctx.id_to_idx[pair[0]], ctx.id_to_idx[pair[1]]
+            if p_g in graph_to_pos and d_g in graph_to_pos:
+                p_idx = manager.NodeToIndex(graph_to_pos[p_g])
+                d_idx = manager.NodeToIndex(graph_to_pos[d_g])
+                routing.AddPickupAndDelivery(p_idx, d_idx)
+                routing.solver().Add(routing.VehicleVar(p_idx) == routing.VehicleVar(d_idx))
+                routing.solver().Add(time_dim.CumulVar(p_idx) <= time_dim.CumulVar(d_idx))
+
+    search_params = pywrapcp.DefaultRoutingSearchParameters()
+    search_params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+    search_params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+    search_params.time_limit.FromMilliseconds(max(150, int(runtime_sec * 1000)))
+
+    solution = routing.SolveWithParameters(search_params)
+    if solution is None:
+        return solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (VRPTW Fallback)")
+
+    raw_routes: List[Tuple[int, List[int]]] = []
+    for v_id in range(num_veh):
+        idx = routing.Start(v_id)
+        seq: List[int] = []
+        while not routing.IsEnd(idx):
+            seq.append(ordered[manager.IndexToNode(idx)])
+            idx = solution.Value(routing.NextVar(idx))
+        seq.append(ordered[manager.IndexToNode(idx)])
+        if len(seq) > 2:
+            raw_routes.append((seq[0], seq))
+
+    elapsed = (time.perf_counter() - t0) * 1000.0
+    return _assemble_fleet_solution(
+        ctx,
+        "ortools",
+        "OR-Tools (VRPTW)",
+        raw_routes,
+        elapsed,
+        theoretical_bound="SOTA VRPTW",
+    )
+
+
+def solve_fleet_dispatch(
+    ctx: GraphContext,
+    algorithm_id: str = "fleet_dispatch",
+    display_name: str = "Multi-Vehicle Fleet Dispatch",
+) -> RouteSolution:
+    """Built-in multi-vehicle, multi-depot dispatcher supporting load balancing, shifts & breaks."""
+    t0 = time.perf_counter()
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+    num_veh = max(1, ctx.constraints.num_vehicles)
+
+    # Pair pickup-delivery nodes so both go to the same vehicle in order
+    pd_delivery_for_pickup: Dict[int, int] = {}
+    pd_pickups_of_delivery: set[int] = set()
+    for pair in ctx.constraints.pickup_delivery_pairs:
+        if len(pair) == 2 and pair[0] in ctx.id_to_idx and pair[1] in ctx.id_to_idx:
+            p_i, d_i = ctx.id_to_idx[pair[0]], ctx.id_to_idx[pair[1]]
+            if p_i in clients and d_i in clients and p_i != d_i:
+                pd_delivery_for_pickup[p_i] = d_i
+                pd_pickups_of_delivery.add(d_i)
+
+    veh_routes: List[List[int]] = [[depots[k % len(depots)]] for k in range(num_veh)]
+    veh_loads: List[float] = [ctx.nodes[depots[k % len(depots)]].demand for k in range(num_veh)]
+    remaining = [c for c in clients if c not in pd_pickups_of_delivery]
+    remaining.sort(key=lambda idx: (ctx.nodes[idx].tw_end, ctx.nodes[idx].tw_start))
+
+    for c_idx in remaining:
+        best_v = 0
+        best_cost = float("inf")
+        pair_del = pd_delivery_for_pickup.get(c_idx)
+        add_load = ctx.nodes[c_idx].demand + (ctx.nodes[pair_del].demand if pair_del is not None else 0.0)
+
+        for v_id in range(num_veh):
+            last = veh_routes[v_id][-1]
+            em = ctx.get_tour_edge(last, c_idx)
+            cap_pen = max(0.0, (veh_loads[v_id] + add_load) - ctx.capacity) * 200.0 if ctx.constraints.enforce_capacity else 0.0
+            bal_pen = veh_loads[v_id] * 1.5 if ctx.constraints.balance_loads else 0.0
+            cand = em.distance + cap_pen + bal_pen + (1e5 if em.blocked else 0.0)
+            if cand < best_cost:
+                best_cost = cand
+                best_v = v_id
+
+        veh_routes[best_v].append(c_idx)
+        veh_loads[best_v] += ctx.nodes[c_idx].demand
+        if pair_del is not None:
+            veh_routes[best_v].append(pair_del)
+            veh_loads[best_v] += ctx.nodes[pair_del].demand
+
+    raw_routes: List[Tuple[int, List[int]]] = []
+    for _k, rt in enumerate(veh_routes):
+        if len(rt) > 1:
+            dep = rt[0]
+            raw_routes.append((dep, [*rt, dep]))
+
+    elapsed = (time.perf_counter() - t0) * 1000.0
+    return _assemble_fleet_solution(ctx, algorithm_id, display_name, raw_routes, elapsed)

@@ -5,17 +5,31 @@ from pathlib import Path
 from typing import List
 
 from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from src.planner import RoutePlannerService
 from src.schema import (
+    AlternativeRoute,
     CompareRequest,
     ComparisonResponse,
+    CongestionComparisonResponse,
+    CongestionRequest,
+    CoverageRequest,
+    CoverageResponse,
+    DynamicSimulationRequest,
+    DynamicSimulationResponse,
+    OsmImportRequest,
     PlanRequest,
+    ReliabilityRequest,
+    ReliabilityResponse,
     RouteSolution,
+    ScalingBenchmarkRequest,
+    ScalingBenchmarkResponse,
     Scenario,
 )
+from src.solvers.vrp_adapters import list_vrp_backends
 
 planner_service: RoutePlannerService | None = None
 static_dir = Path(__file__).resolve().parent / "static"
@@ -34,9 +48,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Route & Flight Logistics Planner API",
     description="Interactive multi-objective pathfinding, constrained scheduling, and Pareto trade-off engine.",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 
 def _get_service() -> RoutePlannerService:
@@ -82,6 +98,11 @@ def get_config():
     return _get_service().config.model_dump()
 
 
+@app.get("/api/v1/vrp-backends")
+def get_vrp_backends():
+    return list_vrp_backends()
+
+
 @app.get("/api/v1/scenarios", response_model=List[Scenario])
 def list_scenarios():
     return _get_service().list_scenarios()
@@ -96,10 +117,26 @@ def get_scenario(scenario_id: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.post("/api/v1/scenarios", response_model=Scenario)
+def save_scenario(scenario: Scenario):
+    svc = _get_service()
+    try:
+        return svc.save_scenario(scenario)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/v1/plan", response_model=RouteSolution)
 def plan_route(request: PlanRequest):
     svc = _get_service()
     scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    if request.path_ids:
+        return svc.evaluate_explicit_path(
+            scenario,
+            path_ids=request.path_ids,
+            algorithm=request.algorithm,
+            constraints=request.constraints,
+        )
     return svc.solve(scenario, algorithm=request.algorithm, constraints=request.constraints)
 
 
@@ -112,6 +149,65 @@ def compare_algorithms(request: CompareRequest):
         constraints=request.constraints,
         algorithms=request.algorithms,
         include_pareto=request.include_pareto,
+        include_sota=request.include_sota,
+        include_tier3=request.include_tier3,
+    )
+
+
+@app.post("/api/v1/alternatives", response_model=List[AlternativeRoute])
+def get_route_alternatives(request: PlanRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return svc.alternatives(scenario, constraints=request.constraints, k=3)
+
+
+@app.post("/api/v1/simulate/dynamic", response_model=DynamicSimulationResponse)
+def simulate_dynamic_routing(request: DynamicSimulationRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return svc.dynamic_simulate(scenario, request)
+
+
+@app.post("/api/v1/simulate/congestion", response_model=CongestionComparisonResponse)
+def simulate_congestion(request: CongestionRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return svc.congestion_simulate(scenario, request)
+
+
+@app.post("/api/v1/analyze/reliability", response_model=ReliabilityResponse)
+def analyze_reliability(request: ReliabilityRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return svc.reliability_analyze(scenario, request)
+
+
+@app.post("/api/v1/analyze/coverage", response_model=CoverageResponse)
+def analyze_coverage(request: CoverageRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return svc.coverage_analyze(scenario, request)
+
+
+@app.post("/api/v1/benchmarks/scaling", response_model=ScalingBenchmarkResponse)
+def benchmark_scaling(request: ScalingBenchmarkRequest):
+    svc = _get_service()
+    return svc.scaling_benchmark(request)
+
+
+@app.post("/api/v1/maps/import-osm", response_model=Scenario)
+def import_osm_map(request: OsmImportRequest):
+    svc = _get_service()
+    return svc.import_osm(request)
+
+
+@app.post("/api/v1/solve/stream")
+def stream_anytime_solve(request: PlanRequest):
+    svc = _get_service()
+    scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
+    return StreamingResponse(
+        svc.stream_tour_progress(scenario, constraints=request.constraints),
+        media_type="text/event-stream",
     )
 
 
@@ -119,7 +215,15 @@ def compare_algorithms(request: CompareRequest):
 def export_schedule_csv(request: PlanRequest):
     svc = _get_service()
     scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
-    sol = svc.solve(scenario, algorithm=request.algorithm, constraints=request.constraints)
+    if request.path_ids:
+        sol = svc.evaluate_explicit_path(
+            scenario,
+            path_ids=request.path_ids,
+            algorithm=request.algorithm,
+            constraints=request.constraints,
+        )
+    else:
+        sol = svc.solve(scenario, algorithm=request.algorithm, constraints=request.constraints)
 
     buf = io.StringIO()
     writer = csv.writer(buf)

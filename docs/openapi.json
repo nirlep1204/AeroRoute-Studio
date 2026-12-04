@@ -1,0 +1,2912 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Route & Flight Logistics Planner API",
+    "description": "Interactive multi-objective pathfinding, constrained scheduling, and Pareto trade-off engine.",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "Index Page",
+        "operationId": "index_page__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config": {
+      "get": {
+        "summary": "Get Config",
+        "operationId": "get_config_api_v1_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vrp-backends": {
+      "get": {
+        "summary": "Get Vrp Backends",
+        "operationId": "get_vrp_backends_api_v1_vrp_backends_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scenarios": {
+      "get": {
+        "summary": "List Scenarios",
+        "operationId": "list_scenarios_api_v1_scenarios_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Scenario"
+                  },
+                  "type": "array",
+                  "title": "Response List Scenarios Api V1 Scenarios Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Save Scenario",
+        "operationId": "save_scenario_api_v1_scenarios_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scenarios/{scenario_id}": {
+      "get": {
+        "summary": "Get Scenario",
+        "operationId": "get_scenario_api_v1_scenarios__scenario_id__get",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan": {
+      "post": {
+        "summary": "Plan Route",
+        "operationId": "plan_route_api_v1_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteSolution"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compare": {
+      "post": {
+        "summary": "Compare Algorithms",
+        "operationId": "compare_algorithms_api_v1_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alternatives": {
+      "post": {
+        "summary": "Get Route Alternatives",
+        "operationId": "get_route_alternatives_api_v1_alternatives_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlternativeRoute"
+                  },
+                  "type": "array",
+                  "title": "Response Get Route Alternatives Api V1 Alternatives Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulate/dynamic": {
+      "post": {
+        "summary": "Simulate Dynamic Routing",
+        "operationId": "simulate_dynamic_routing_api_v1_simulate_dynamic_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DynamicSimulationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DynamicSimulationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulate/congestion": {
+      "post": {
+        "summary": "Simulate Congestion",
+        "operationId": "simulate_congestion_api_v1_simulate_congestion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CongestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CongestionComparisonResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyze/reliability": {
+      "post": {
+        "summary": "Analyze Reliability",
+        "operationId": "analyze_reliability_api_v1_analyze_reliability_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReliabilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyze/coverage": {
+      "post": {
+        "summary": "Analyze Coverage",
+        "operationId": "analyze_coverage_api_v1_analyze_coverage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/benchmarks/scaling": {
+      "post": {
+        "summary": "Benchmark Scaling",
+        "operationId": "benchmark_scaling_api_v1_benchmarks_scaling_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScalingBenchmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScalingBenchmarkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/import-osm": {
+      "post": {
+        "summary": "Import Osm Map",
+        "operationId": "import_osm_map_api_v1_maps_import_osm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsmImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/solve/stream": {
+      "post": {
+        "summary": "Stream Anytime Solve",
+        "operationId": "stream_anytime_solve_api_v1_solve_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/export/csv": {
+      "post": {
+        "summary": "Export Schedule Csv",
+        "operationId": "export_schedule_csv_api_v1_export_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlternativeRoute": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Ids"
+          },
+          "path_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Names"
+          },
+          "total_distance": {
+            "type": "number",
+            "title": "Total Distance"
+          },
+          "total_time": {
+            "type": "number",
+            "title": "Total Time"
+          },
+          "total_cost": {
+            "type": "number",
+            "title": "Total Cost"
+          },
+          "cumulative_risk": {
+            "type": "number",
+            "title": "Cumulative Risk"
+          },
+          "is_feasible": {
+            "type": "boolean",
+            "title": "Is Feasible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "label",
+          "path_ids",
+          "path_names",
+          "total_distance",
+          "total_time",
+          "total_cost",
+          "cumulative_risk",
+          "is_feasible"
+        ],
+        "title": "AlternativeRoute"
+      },
+      "CompareRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          },
+          "algorithms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algorithms"
+          },
+          "include_pareto": {
+            "type": "boolean",
+            "title": "Include Pareto",
+            "default": true
+          },
+          "include_sota": {
+            "type": "boolean",
+            "title": "Include Sota",
+            "default": false
+          },
+          "include_tier3": {
+            "type": "boolean",
+            "title": "Include Tier3",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CompareRequest"
+      },
+      "ComparisonResponse": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "scenario_name": {
+            "type": "string",
+            "title": "Scenario Name"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority",
+            "default": "balanced"
+          },
+          "recommended_algorithm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Algorithm"
+          },
+          "distance_unit": {
+            "type": "string",
+            "title": "Distance Unit"
+          },
+          "solutions": {
+            "items": {
+              "$ref": "#/components/schemas/RouteSolution"
+            },
+            "type": "array",
+            "title": "Solutions"
+          },
+          "pareto_frontier": {
+            "items": {
+              "$ref": "#/components/schemas/ParetoPoint"
+            },
+            "type": "array",
+            "title": "Pareto Frontier"
+          },
+          "best_by_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best By Cost"
+          },
+          "best_by_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best By Time"
+          },
+          "best_by_risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best By Risk"
+          },
+          "summary_stats": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Summary Stats"
+          },
+          "departure_recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Recommendation"
+          },
+          "best_departure_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Departure Hour"
+          },
+          "departure_savings_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Savings Min"
+          },
+          "route_explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "scenario_name",
+          "mode",
+          "distance_unit",
+          "solutions"
+        ],
+        "title": "ComparisonResponse"
+      },
+      "CongestionComparisonResponse": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "num_vehicles": {
+            "type": "integer",
+            "title": "Num Vehicles"
+          },
+          "selfish_avg_time_min": {
+            "type": "number",
+            "title": "Selfish Avg Time Min"
+          },
+          "optimal_avg_time_min": {
+            "type": "number",
+            "title": "Optimal Avg Time Min"
+          },
+          "system_savings_pct": {
+            "type": "number",
+            "title": "System Savings Pct"
+          },
+          "selfish_max_vc": {
+            "type": "number",
+            "title": "Selfish Max Vc"
+          },
+          "optimal_max_vc": {
+            "type": "number",
+            "title": "Optimal Max Vc"
+          },
+          "bottleneck_edge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottleneck Edge"
+          },
+          "edge_stats": {
+            "items": {
+              "$ref": "#/components/schemas/CongestionEdgeStat"
+            },
+            "type": "array",
+            "title": "Edge Stats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "num_vehicles",
+          "selfish_avg_time_min",
+          "optimal_avg_time_min",
+          "system_savings_pct",
+          "selfish_max_vc",
+          "optimal_max_vc",
+          "edge_stats"
+        ],
+        "title": "CongestionComparisonResponse"
+      },
+      "CongestionEdgeStat": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "edge_name": {
+            "type": "string",
+            "title": "Edge Name"
+          },
+          "road_type": {
+            "type": "string",
+            "title": "Road Type"
+          },
+          "capacity": {
+            "type": "number",
+            "title": "Capacity"
+          },
+          "selfish_flow": {
+            "type": "integer",
+            "title": "Selfish Flow"
+          },
+          "selfish_vc_ratio": {
+            "type": "number",
+            "title": "Selfish Vc Ratio"
+          },
+          "selfish_time_min": {
+            "type": "number",
+            "title": "Selfish Time Min"
+          },
+          "optimal_flow": {
+            "type": "integer",
+            "title": "Optimal Flow"
+          },
+          "optimal_vc_ratio": {
+            "type": "number",
+            "title": "Optimal Vc Ratio"
+          },
+          "optimal_time_min": {
+            "type": "number",
+            "title": "Optimal Time Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "target_id",
+          "edge_name",
+          "road_type",
+          "capacity",
+          "selfish_flow",
+          "selfish_vc_ratio",
+          "selfish_time_min",
+          "optimal_flow",
+          "optimal_vc_ratio",
+          "optimal_time_min"
+        ],
+        "title": "CongestionEdgeStat"
+      },
+      "CongestionRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          },
+          "num_vehicles": {
+            "type": "integer",
+            "title": "Num Vehicles",
+            "default": 30
+          },
+          "close_bridge_or_edges": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Close Bridge Or Edges"
+          }
+        },
+        "type": "object",
+        "title": "CongestionRequest"
+      },
+      "CoverageNodeStatus": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "node_name": {
+            "type": "string",
+            "title": "Node Name"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "min_response_min": {
+            "type": "number",
+            "title": "Min Response Min"
+          },
+          "nearest_station_id": {
+            "type": "string",
+            "title": "Nearest Station Id"
+          },
+          "band": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "within_sla",
+              "exceeds_sla"
+            ],
+            "title": "Band"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "node_name",
+          "x",
+          "y",
+          "min_response_min",
+          "nearest_station_id",
+          "band"
+        ],
+        "title": "CoverageNodeStatus"
+      },
+      "CoverageRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          },
+          "sla_minutes": {
+            "type": "number",
+            "title": "Sla Minutes",
+            "default": 8.0
+          },
+          "max_new_stations": {
+            "type": "integer",
+            "title": "Max New Stations",
+            "default": 2
+          },
+          "station_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Station Ids"
+          }
+        },
+        "type": "object",
+        "title": "CoverageRequest"
+      },
+      "CoverageResponse": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "sla_minutes": {
+            "type": "number",
+            "title": "Sla Minutes"
+          },
+          "existing_stations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Existing Stations"
+          },
+          "baseline_coverage_pct": {
+            "type": "number",
+            "title": "Baseline Coverage Pct"
+          },
+          "improved_coverage_pct": {
+            "type": "number",
+            "title": "Improved Coverage Pct"
+          },
+          "underserved_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Underserved Node Ids"
+          },
+          "recommended_stations": {
+            "items": {
+              "$ref": "#/components/schemas/FacilityPlacement"
+            },
+            "type": "array",
+            "title": "Recommended Stations"
+          },
+          "node_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageNodeStatus"
+            },
+            "type": "array",
+            "title": "Node Statuses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "sla_minutes",
+          "existing_stations",
+          "baseline_coverage_pct",
+          "improved_coverage_pct",
+          "underserved_node_ids",
+          "recommended_stations",
+          "node_statuses"
+        ],
+        "title": "CoverageResponse"
+      },
+      "DynamicIncident": {
+        "properties": {
+          "edge_source": {
+            "type": "string",
+            "title": "Edge Source"
+          },
+          "edge_target": {
+            "type": "string",
+            "title": "Edge Target"
+          },
+          "trigger_hour": {
+            "type": "number",
+            "title": "Trigger Hour"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "block",
+              "slowdown"
+            ],
+            "title": "Kind",
+            "default": "block"
+          },
+          "traffic_multiplier": {
+            "type": "number",
+            "title": "Traffic Multiplier",
+            "default": 2.5
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": "Incident"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edge_source",
+          "edge_target",
+          "trigger_hour"
+        ],
+        "title": "DynamicIncident"
+      },
+      "DynamicSimulationRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm",
+            "default": "astar"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/DynamicIncident"
+            },
+            "type": "array",
+            "title": "Incidents"
+          }
+        },
+        "type": "object",
+        "title": "DynamicSimulationRequest"
+      },
+      "DynamicSimulationResponse": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "initial_path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Initial Path Ids"
+          },
+          "final_executed_path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Final Executed Path Ids"
+          },
+          "static_expected_time_h": {
+            "type": "number",
+            "title": "Static Expected Time H"
+          },
+          "dynamic_actual_time_h": {
+            "type": "number",
+            "title": "Dynamic Actual Time H"
+          },
+          "dynamic_total_distance": {
+            "type": "number",
+            "title": "Dynamic Total Distance"
+          },
+          "dynamic_total_cost": {
+            "type": "number",
+            "title": "Dynamic Total Cost"
+          },
+          "replans_count": {
+            "type": "integer",
+            "title": "Replans Count"
+          },
+          "reached_destination": {
+            "type": "boolean",
+            "title": "Reached Destination"
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/DynamicTimelineFrame"
+            },
+            "type": "array",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "initial_path_ids",
+          "final_executed_path_ids",
+          "static_expected_time_h",
+          "dynamic_actual_time_h",
+          "dynamic_total_distance",
+          "dynamic_total_cost",
+          "replans_count",
+          "reached_destination",
+          "frames"
+        ],
+        "title": "DynamicSimulationResponse"
+      },
+      "DynamicTimelineFrame": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "sim_hour": {
+            "type": "number",
+            "title": "Sim Hour"
+          },
+          "current_node_id": {
+            "type": "string",
+            "title": "Current Node Id"
+          },
+          "current_node_name": {
+            "type": "string",
+            "title": "Current Node Name"
+          },
+          "next_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Node Id"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "remaining_path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Remaining Path Ids"
+          },
+          "active_incidents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Active Incidents"
+          },
+          "replan_triggered": {
+            "type": "boolean",
+            "title": "Replan Triggered",
+            "default": false
+          },
+          "event_note": {
+            "type": "string",
+            "title": "Event Note",
+            "default": ""
+          },
+          "cumulative_distance": {
+            "type": "number",
+            "title": "Cumulative Distance",
+            "default": 0.0
+          },
+          "cumulative_cost": {
+            "type": "number",
+            "title": "Cumulative Cost",
+            "default": 0.0
+          },
+          "cumulative_time_h": {
+            "type": "number",
+            "title": "Cumulative Time H",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "sim_hour",
+          "current_node_id",
+          "current_node_name",
+          "x",
+          "y",
+          "remaining_path_ids"
+        ],
+        "title": "DynamicTimelineFrame"
+      },
+      "Edge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "road_type": {
+            "type": "string",
+            "enum": [
+              "highway",
+              "arterial",
+              "local",
+              "bridge",
+              "tunnel",
+              "corridor"
+            ],
+            "title": "Road Type",
+            "default": "corridor"
+          },
+          "speed_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Limit"
+          },
+          "traffic_factor": {
+            "type": "number",
+            "title": "Traffic Factor",
+            "default": 1.0
+          },
+          "cost_multiplier": {
+            "type": "number",
+            "title": "Cost Multiplier",
+            "default": 1.0
+          },
+          "risk_score": {
+            "type": "number",
+            "title": "Risk Score",
+            "default": 0.0
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "default": false
+          },
+          "obstacle_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obstacle Type"
+          },
+          "one_way": {
+            "type": "boolean",
+            "title": "One Way",
+            "default": false
+          },
+          "road_capacity": {
+            "type": "number",
+            "title": "Road Capacity",
+            "default": 25.0
+          },
+          "travel_time_std": {
+            "type": "number",
+            "title": "Travel Time Std",
+            "default": 0.0
+          },
+          "waypoints": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Waypoints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "Edge"
+      },
+      "FacilityPlacement": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "node_name": {
+            "type": "string",
+            "title": "Node Name"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "newly_covered_count": {
+            "type": "integer",
+            "title": "Newly Covered Count"
+          },
+          "cumulative_coverage_pct": {
+            "type": "number",
+            "title": "Cumulative Coverage Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "node_name",
+          "x",
+          "y",
+          "newly_covered_count",
+          "cumulative_coverage_pct"
+        ],
+        "title": "FacilityPlacement"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MSTEdge": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "target_name": {
+            "type": "string",
+            "title": "Target Name"
+          },
+          "distance": {
+            "type": "number",
+            "title": "Distance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "source_name",
+          "target_id",
+          "target_name",
+          "distance"
+        ],
+        "title": "MSTEdge"
+      },
+      "Node": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "risk": {
+            "type": "number",
+            "title": "Risk",
+            "default": 0.0
+          },
+          "demand": {
+            "type": "number",
+            "title": "Demand",
+            "default": 0.0
+          },
+          "tw_start": {
+            "type": "number",
+            "title": "Tw Start",
+            "default": 0.0
+          },
+          "tw_end": {
+            "type": "number",
+            "title": "Tw End",
+            "default": 24.0
+          },
+          "service_time": {
+            "type": "number",
+            "title": "Service Time",
+            "default": 0.25
+          },
+          "node_type": {
+            "type": "string",
+            "enum": [
+              "hub",
+              "priority",
+              "critical",
+              "standard"
+            ],
+            "title": "Node Type",
+            "default": "standard"
+          },
+          "transit_only": {
+            "type": "boolean",
+            "title": "Transit Only",
+            "default": false
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "x",
+          "y"
+        ],
+        "title": "Node"
+      },
+      "OsmImportRequest": {
+        "properties": {
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "place_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Query"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "dist_meters": {
+            "type": "integer",
+            "title": "Dist Meters",
+            "default": 900
+          },
+          "save": {
+            "type": "boolean",
+            "title": "Save",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "OsmImportRequest"
+      },
+      "ParetoPoint": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm"
+          },
+          "weight_cost": {
+            "type": "number",
+            "title": "Weight Cost"
+          },
+          "weight_time": {
+            "type": "number",
+            "title": "Weight Time"
+          },
+          "weight_risk": {
+            "type": "number",
+            "title": "Weight Risk"
+          },
+          "total_distance": {
+            "type": "number",
+            "title": "Total Distance"
+          },
+          "total_time": {
+            "type": "number",
+            "title": "Total Time"
+          },
+          "total_cost": {
+            "type": "number",
+            "title": "Total Cost"
+          },
+          "cumulative_risk": {
+            "type": "number",
+            "title": "Cumulative Risk"
+          },
+          "is_feasible": {
+            "type": "boolean",
+            "title": "Is Feasible"
+          },
+          "path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Ids"
+          },
+          "path_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "algorithm",
+          "weight_cost",
+          "weight_time",
+          "weight_risk",
+          "total_distance",
+          "total_time",
+          "total_cost",
+          "cumulative_risk",
+          "is_feasible",
+          "path_ids",
+          "path_names"
+        ],
+        "title": "ParetoPoint"
+      },
+      "PlanRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm",
+            "default": "simulated_annealing"
+          },
+          "path_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Ids"
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          }
+        },
+        "type": "object",
+        "title": "PlanRequest"
+      },
+      "PlanningConstraints": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "tour",
+              "point_to_point"
+            ],
+            "title": "Mode",
+            "default": "tour"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "balanced",
+              "money",
+              "time",
+              "risk",
+              "efficiency",
+              "custom"
+            ],
+            "title": "Priority",
+            "default": "balanced"
+          },
+          "origin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Id"
+          },
+          "destination_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Id"
+          },
+          "vehicle_speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Speed"
+          },
+          "cost_per_distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Distance"
+          },
+          "vehicle_capacity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Capacity"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "max_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Budget"
+          },
+          "max_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Risk"
+          },
+          "max_stops": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Stops"
+          },
+          "enforce_time_windows": {
+            "type": "boolean",
+            "title": "Enforce Time Windows",
+            "default": true
+          },
+          "enforce_capacity": {
+            "type": "boolean",
+            "title": "Enforce Capacity",
+            "default": true
+          },
+          "weight_cost": {
+            "type": "number",
+            "title": "Weight Cost",
+            "default": 0.34
+          },
+          "weight_time": {
+            "type": "number",
+            "title": "Weight Time",
+            "default": 0.33
+          },
+          "weight_risk": {
+            "type": "number",
+            "title": "Weight Risk",
+            "default": 0.33
+          },
+          "blocked_edges": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Blocked Edges"
+          },
+          "use_time_dependent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Time Dependent"
+          },
+          "prohibit_uturns": {
+            "type": "boolean",
+            "title": "Prohibit Uturns",
+            "default": false
+          },
+          "left_turn_penalty": {
+            "type": "number",
+            "title": "Left Turn Penalty",
+            "default": 0.0
+          },
+          "num_vehicles": {
+            "type": "integer",
+            "title": "Num Vehicles",
+            "default": 1
+          },
+          "depot_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Depot Ids"
+          },
+          "vehicle_shift_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Shift Hours"
+          },
+          "driver_break_after_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Break After Hours"
+          },
+          "driver_break_duration": {
+            "type": "number",
+            "title": "Driver Break Duration",
+            "default": 0.5
+          },
+          "pickup_delivery_pairs": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Pickup Delivery Pairs"
+          },
+          "balance_loads": {
+            "type": "boolean",
+            "title": "Balance Loads",
+            "default": false
+          },
+          "warm_start": {
+            "type": "boolean",
+            "title": "Warm Start",
+            "default": true
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "title": "PlanningConstraints"
+      },
+      "ReliabilityCandidate": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Ids"
+          },
+          "path_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Names"
+          },
+          "mean_time_min": {
+            "type": "number",
+            "title": "Mean Time Min"
+          },
+          "std_time_min": {
+            "type": "number",
+            "title": "Std Time Min"
+          },
+          "p95_time_min": {
+            "type": "number",
+            "title": "P95 Time Min"
+          },
+          "cvar_95_min": {
+            "type": "number",
+            "title": "Cvar 95 Min"
+          },
+          "prob_within_sla": {
+            "type": "number",
+            "title": "Prob Within Sla"
+          },
+          "total_cost": {
+            "type": "number",
+            "title": "Total Cost"
+          },
+          "cumulative_risk": {
+            "type": "number",
+            "title": "Cumulative Risk"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "path_ids",
+          "path_names",
+          "mean_time_min",
+          "std_time_min",
+          "p95_time_min",
+          "cvar_95_min",
+          "prob_within_sla",
+          "total_cost",
+          "cumulative_risk"
+        ],
+        "title": "ReliabilityCandidate"
+      },
+      "ReliabilityRequest": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PlanningConstraints"
+          },
+          "sla_minutes": {
+            "type": "number",
+            "title": "Sla Minutes",
+            "default": 12.0
+          },
+          "num_samples": {
+            "type": "integer",
+            "title": "Num Samples",
+            "default": 400
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "default": 42
+          }
+        },
+        "type": "object",
+        "title": "ReliabilityRequest"
+      },
+      "ReliabilityResponse": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "sla_minutes": {
+            "type": "number",
+            "title": "Sla Minutes"
+          },
+          "num_samples": {
+            "type": "integer",
+            "title": "Num Samples"
+          },
+          "best_expected_label": {
+            "type": "string",
+            "title": "Best Expected Label"
+          },
+          "best_reliable_label": {
+            "type": "string",
+            "title": "Best Reliable Label"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "sla_minutes",
+          "num_samples",
+          "best_expected_label",
+          "best_reliable_label",
+          "candidates"
+        ],
+        "title": "ReliabilityResponse"
+      },
+      "RouteSolution": {
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "tour",
+              "point_to_point"
+            ],
+            "title": "Mode"
+          },
+          "path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Ids"
+          },
+          "path_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Names"
+          },
+          "total_distance": {
+            "type": "number",
+            "title": "Total Distance"
+          },
+          "total_time": {
+            "type": "number",
+            "title": "Total Time"
+          },
+          "total_cost": {
+            "type": "number",
+            "title": "Total Cost"
+          },
+          "cumulative_risk": {
+            "type": "number",
+            "title": "Cumulative Risk"
+          },
+          "total_load": {
+            "type": "number",
+            "title": "Total Load"
+          },
+          "objective_score": {
+            "type": "number",
+            "title": "Objective Score"
+          },
+          "runtime_ms": {
+            "type": "number",
+            "title": "Runtime Ms"
+          },
+          "is_feasible": {
+            "type": "boolean",
+            "title": "Is Feasible"
+          },
+          "violations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Violations"
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleStop"
+            },
+            "type": "array",
+            "title": "Schedule"
+          },
+          "mst_edges": {
+            "items": {
+              "$ref": "#/components/schemas/MSTEdge"
+            },
+            "type": "array",
+            "title": "Mst Edges"
+          },
+          "mst_total_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mst Total Cost"
+          },
+          "search_trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optimality_gap_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimality Gap Pct"
+          },
+          "theoretical_bound": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theoretical Bound"
+          },
+          "vehicle_routes": {
+            "items": {
+              "$ref": "#/components/schemas/VehicleRoute"
+            },
+            "type": "array",
+            "title": "Vehicle Routes"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "algorithm",
+          "display_name",
+          "mode",
+          "path_ids",
+          "path_names",
+          "total_distance",
+          "total_time",
+          "total_cost",
+          "cumulative_risk",
+          "total_load",
+          "objective_score",
+          "runtime_ms",
+          "is_feasible"
+        ],
+        "title": "RouteSolution"
+      },
+      "ScalingBenchmarkPoint": {
+        "properties": {
+          "node_count": {
+            "type": "integer",
+            "title": "Node Count"
+          },
+          "edge_count": {
+            "type": "integer",
+            "title": "Edge Count"
+          },
+          "dijkstra_ms": {
+            "type": "number",
+            "title": "Dijkstra Ms"
+          },
+          "astar_ms": {
+            "type": "number",
+            "title": "Astar Ms"
+          },
+          "alt_ms": {
+            "type": "number",
+            "title": "Alt Ms"
+          },
+          "ch_query_ms": {
+            "type": "number",
+            "title": "Ch Query Ms"
+          },
+          "ch_prep_ms": {
+            "type": "number",
+            "title": "Ch Prep Ms"
+          },
+          "dijkstra_visited": {
+            "type": "integer",
+            "title": "Dijkstra Visited"
+          },
+          "astar_visited": {
+            "type": "integer",
+            "title": "Astar Visited"
+          },
+          "alt_visited": {
+            "type": "integer",
+            "title": "Alt Visited"
+          },
+          "ch_visited": {
+            "type": "integer",
+            "title": "Ch Visited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_count",
+          "edge_count",
+          "dijkstra_ms",
+          "astar_ms",
+          "alt_ms",
+          "ch_query_ms",
+          "ch_prep_ms",
+          "dijkstra_visited",
+          "astar_visited",
+          "alt_visited",
+          "ch_visited"
+        ],
+        "title": "ScalingBenchmarkPoint"
+      },
+      "ScalingBenchmarkRequest": {
+        "properties": {
+          "node_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Node Counts"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "default": 42
+          }
+        },
+        "type": "object",
+        "title": "ScalingBenchmarkRequest"
+      },
+      "ScalingBenchmarkResponse": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ScalingBenchmarkPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "title": "ScalingBenchmarkResponse"
+      },
+      "Scenario": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "2.0"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "default": "logistics"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "coord_system": {
+            "type": "string",
+            "enum": [
+              "schematic",
+              "geo"
+            ],
+            "title": "Coord System",
+            "default": "schematic"
+          },
+          "default_mode": {
+            "type": "string",
+            "enum": [
+              "tour",
+              "point_to_point"
+            ],
+            "title": "Default Mode",
+            "default": "tour"
+          },
+          "allow_implicit_edges": {
+            "type": "boolean",
+            "title": "Allow Implicit Edges",
+            "default": true
+          },
+          "use_time_dependent": {
+            "type": "boolean",
+            "title": "Use Time Dependent",
+            "default": false
+          },
+          "origin_id": {
+            "type": "string",
+            "title": "Origin Id"
+          },
+          "destination_id": {
+            "type": "string",
+            "title": "Destination Id"
+          },
+          "vehicle_speed": {
+            "type": "number",
+            "title": "Vehicle Speed",
+            "default": 4.0
+          },
+          "cost_per_distance": {
+            "type": "number",
+            "title": "Cost Per Distance",
+            "default": 10.0
+          },
+          "vehicle_capacity": {
+            "type": "number",
+            "title": "Vehicle Capacity",
+            "default": 60.0
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time",
+            "default": 6.0
+          },
+          "distance_unit": {
+            "type": "string",
+            "title": "Distance Unit",
+            "default": "km"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "city_features": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "City Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "origin_id",
+          "destination_id",
+          "nodes"
+        ],
+        "title": "Scenario"
+      },
+      "ScheduleStop": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "node_name": {
+            "type": "string",
+            "title": "Node Name"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "arrival_time": {
+            "type": "number",
+            "title": "Arrival Time"
+          },
+          "wait_time": {
+            "type": "number",
+            "title": "Wait Time"
+          },
+          "service_time": {
+            "type": "number",
+            "title": "Service Time"
+          },
+          "departure_time": {
+            "type": "number",
+            "title": "Departure Time"
+          },
+          "tw_start": {
+            "type": "number",
+            "title": "Tw Start"
+          },
+          "tw_end": {
+            "type": "number",
+            "title": "Tw End"
+          },
+          "window_violated": {
+            "type": "boolean",
+            "title": "Window Violated"
+          },
+          "cumulative_distance": {
+            "type": "number",
+            "title": "Cumulative Distance"
+          },
+          "cumulative_cost": {
+            "type": "number",
+            "title": "Cumulative Cost"
+          },
+          "cumulative_risk": {
+            "type": "number",
+            "title": "Cumulative Risk"
+          },
+          "cumulative_load": {
+            "type": "number",
+            "title": "Cumulative Load"
+          },
+          "leg_distance": {
+            "type": "number",
+            "title": "Leg Distance"
+          },
+          "leg_time": {
+            "type": "number",
+            "title": "Leg Time"
+          },
+          "leg_cost": {
+            "type": "number",
+            "title": "Leg Cost"
+          },
+          "stop_role": {
+            "type": "string",
+            "enum": [
+              "serve",
+              "transit"
+            ],
+            "title": "Stop Role",
+            "default": "serve"
+          },
+          "vehicle_id": {
+            "type": "integer",
+            "title": "Vehicle Id",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "node_id",
+          "node_name",
+          "x",
+          "y",
+          "arrival_time",
+          "wait_time",
+          "service_time",
+          "departure_time",
+          "tw_start",
+          "tw_end",
+          "window_violated",
+          "cumulative_distance",
+          "cumulative_cost",
+          "cumulative_risk",
+          "cumulative_load",
+          "leg_distance",
+          "leg_time",
+          "leg_cost"
+        ],
+        "title": "ScheduleStop"
+      },
+      "SearchTrace": {
+        "properties": {
+          "visited_order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Visited Order"
+          },
+          "frontier_history": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Frontier History"
+          }
+        },
+        "type": "object",
+        "title": "SearchTrace"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VehicleRoute": {
+        "properties": {
+          "vehicle_id": {
+            "type": "integer",
+            "title": "Vehicle Id"
+          },
+          "depot_id": {
+            "type": "string",
+            "title": "Depot Id"
+          },
+          "path_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Ids"
+          },
+          "path_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path Names"
+          },
+          "total_distance": {
+            "type": "number",
+            "title": "Total Distance"
+          },
+          "total_time": {
+            "type": "number",
+            "title": "Total Time"
+          },
+          "total_cost": {
+            "type": "number",
+            "title": "Total Cost"
+          },
+          "total_load": {
+            "type": "number",
+            "title": "Total Load"
+          },
+          "breaks_taken": {
+            "type": "integer",
+            "title": "Breaks Taken",
+            "default": 0
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleStop"
+            },
+            "type": "array",
+            "title": "Schedule"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "depot_id",
+          "path_ids",
+          "path_names",
+          "total_distance",
+          "total_time",
+          "total_cost",
+          "total_load"
+        ],
+        "title": "VehicleRoute"
+      }
+    }
+  }
+}
