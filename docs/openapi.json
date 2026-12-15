@@ -1455,6 +1455,17 @@
             ],
             "title": "Speed Limit"
           },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance"
+          },
           "traffic_factor": {
             "type": "number",
             "title": "Traffic Factor",
@@ -2068,6 +2079,13 @@
             "type": "array",
             "title": "Vehicle Capacities"
           },
+          "vehicle_speeds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Vehicle Speeds"
+          },
           "depot_ids": {
             "items": {
               "type": "string"
@@ -2127,6 +2145,17 @@
               }
             ],
             "title": "Min Road Speed"
+          },
+          "max_road_speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Road Speed"
           },
           "uniform_road_speed": {
             "type": "boolean",
@@ -2903,6 +2932,28 @@
           "total_load": {
             "type": "number",
             "title": "Total Load"
+          },
+          "capacity_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Limit"
+          },
+          "avg_speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Speed"
           },
           "breaks_taken": {
             "type": "integer",

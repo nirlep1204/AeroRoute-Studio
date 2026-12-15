@@ -170,7 +170,10 @@ class GraphContext:
                     continue
 
                 edge_obj = self.explicit_edges.get((i, j))
-                if edge_obj and edge_obj.waypoints:
+                if edge_obj and edge_obj.distance is not None:
+                    dist = max(0.01, float(edge_obj.distance))
+                    self.dist_matrix[i][j] = dist
+                elif edge_obj and edge_obj.waypoints:
                     pts = [[self.nodes[i].x, self.nodes[i].y]]
                     pts.extend(
                         edge_obj.waypoints
@@ -193,12 +196,14 @@ class GraphContext:
                     if (edge_obj and edge_obj.speed_limit is not None)
                     else self.speed
                 )
-                if constraints.min_road_speed is not None:
-                    effective_speed = (
-                        constraints.min_road_speed
+                if constraints.max_road_speed is not None:
+                    raw_speed = (
+                        constraints.max_road_speed
                         if constraints.uniform_road_speed
-                        else max(constraints.min_road_speed, raw_speed)
+                        else min(raw_speed, constraints.max_road_speed)
                     )
+                if constraints.min_road_speed is not None:
+                    effective_speed = max(constraints.min_road_speed, raw_speed)
                 else:
                     effective_speed = raw_speed
                 traffic_mult = edge_obj.traffic_factor if edge_obj else 1.0
@@ -315,8 +320,32 @@ class GraphContext:
             base_speed=self.speed,
         )
 
-    def get_edge_travel_time(self, u: int, v: int, depart_hour: Optional[float] = None) -> float:
+    def get_vehicle_speed(self, vehicle_id: int) -> Optional[float]:
+        """Return configured average speed for vehicle_id (1-indexed), or None if using default."""
+        spds = self.constraints.vehicle_speeds
+        if spds and 1 <= vehicle_id <= len(spds):
+            return spds[vehicle_id - 1]
+        return None
+
+    def get_edge_travel_time(
+        self,
+        u: int,
+        v: int,
+        depart_hour: Optional[float] = None,
+        vehicle_id: int = 1,
+        speed_override: Optional[float] = None,
+    ) -> float:
         edge = self.get_edge(u, v)
+        veh_spd = speed_override if speed_override is not None else self.get_vehicle_speed(vehicle_id)
+        if veh_spd is not None:
+            eff_spd = min(veh_spd, edge.base_speed)
+            if self.constraints.min_road_speed is not None:
+                eff_spd = max(self.constraints.min_road_speed, eff_spd)
+            if self.use_time_dependent and depart_hour is not None:
+                return compute_fifo_travel_time(
+                    edge.distance, eff_spd, depart_hour, edge.road_type, edge.traffic_factor
+                )
+            return (edge.distance / max(0.1, eff_spd)) * max(0.1, edge.traffic_factor)
         if not self.use_time_dependent or depart_hour is None:
             return edge.travel_time
         return compute_fifo_travel_time(
@@ -479,6 +508,7 @@ class GraphContext:
         serve_mask: Optional[List[bool]] = None,
         vehicle_id: int = 1,
         capacity_override: Optional[float] = None,
+        speed_override: Optional[float] = None,
     ) -> dict:
         if not path_indices:
             return {
@@ -551,7 +581,9 @@ class GraphContext:
                 blocked_count += 1
                 violations.append(f"Prohibited U-turn at {self.nodes[u].name}")
 
-            leg_time = self.get_edge_travel_time(u, v, curr_time) + turn_pen
+            leg_time = self.get_edge_travel_time(
+                u, v, curr_time, vehicle_id=vehicle_id, speed_override=speed_override
+            ) + turn_pen
             cum_dist += edge.distance
             cum_cost += edge.cost
 

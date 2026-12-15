@@ -158,6 +158,7 @@ export interface Edge {
   name?: string;
   road_type?: "highway" | "arterial" | "local" | "bridge" | "tunnel" | "corridor";
   speed_limit?: number | null;
+  distance?: number | null;
   traffic_factor?: number;
   cost_multiplier?: number;
   risk_score?: number;
@@ -261,6 +262,7 @@ export interface PlanningConstraints {
   left_turn_penalty?: number;
   num_vehicles?: number;
   vehicle_capacities?: Array<number>;
+  vehicle_speeds?: Array<number>;
   depot_ids?: Array<string>;
   vehicle_shift_hours?: number | null;
   driver_break_after_hours?: number | null;
@@ -268,6 +270,7 @@ export interface PlanningConstraints {
   pickup_delivery_pairs?: Array<Array<string>>;
   balance_loads?: boolean;
   min_road_speed?: number | null;
+  max_road_speed?: number | null;
   uniform_road_speed?: boolean;
   warm_start?: boolean;
   seed?: number | null;
@@ -420,6 +423,8 @@ export interface VehicleRoute {
   total_time: number;
   total_cost: number;
   total_load: number;
+  capacity_limit?: number | null;
+  avg_speed?: number | null;
   breaks_taken?: number;
   schedule?: Array<ScheduleStop>;
 }

@@ -25,6 +25,7 @@ class Edge(BaseModel):
     name: str = ""
     road_type: Literal["highway", "arterial", "local", "bridge", "tunnel", "corridor"] = "corridor"
     speed_limit: Optional[float] = None
+    distance: Optional[float] = None
     traffic_factor: float = 1.0
     cost_multiplier: float = 1.0
     risk_score: float = 0.0
@@ -81,6 +82,7 @@ class PlanningConstraints(BaseModel):
     left_turn_penalty: float = 0.0
     num_vehicles: int = 1
     vehicle_capacities: List[float] = Field(default_factory=list)
+    vehicle_speeds: List[float] = Field(default_factory=list)
     depot_ids: List[str] = Field(default_factory=list)
     vehicle_shift_hours: Optional[float] = None
     driver_break_after_hours: Optional[float] = None
@@ -88,6 +90,7 @@ class PlanningConstraints(BaseModel):
     pickup_delivery_pairs: List[List[str]] = Field(default_factory=list)
     balance_loads: bool = False
     min_road_speed: Optional[float] = None
+    max_road_speed: Optional[float] = None
     uniform_road_speed: bool = False
     warm_start: bool = True
     seed: Optional[int] = None
@@ -144,6 +147,8 @@ class VehicleRoute(BaseModel):
     total_time: float
     total_cost: float
     total_load: float
+    capacity_limit: Optional[float] = None
+    avg_speed: Optional[float] = None
     breaks_taken: int = 0
     schedule: List[ScheduleStop] = Field(default_factory=list)
 

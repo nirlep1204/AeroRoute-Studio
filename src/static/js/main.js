@@ -1,19 +1,22 @@
 import { compareRoutesApi, fetchInitialData, saveScenarioApi } from './api.js';
-import { downloadScheduleCsv, formatRouteTrace } from './labs.js';
+import { downloadScheduleCsv, formatRouteTrace, formatSolutionStatus } from './labs.js';
 
 const el = id => document.getElementById(id);
-const FLEET_COLORS = ['#2563eb', '#059669', '#d97706', '#9333ea', '#db2777', '#0891b2'];
 
 const appState = {
   scenarios: [],
   config: null,
   scenario: null,
+  plannerBackup: null, // restores Route Planner map when leaving Custom Map Builder
   comparison: null,
   selectedAlgo: null,
+  selectedVehicleId: null, // null = All vehicles, number = highlighted vehicle_id
+  showLabels: true,
   blockedEdges: [],
-  capacityGroups: [], // [{ capacity, count }]
+  capacityGroups: [], // [{ capacity, speed, count }]
   projectedNodes: new Map(),
   viewMode: 'planner', // 'planner' | 'builder'
+  scenarioDirty: false,
   connectFirstNodeId: null,
   viewport: { panX: 0, panY: 0, zoom: 1.0 },
   drag: { mode: null, nodeId: null, startX: 0, startY: 0, origPanX: 0, origPanY: 0, moved: false },
@@ -21,19 +24,11 @@ const appState = {
 };
 
 function getDefaultCapacity() {
-  return (
-    appState.scenario?.vehicle_capacity ||
-    appState.config?.defaults?.max_capacity ||
-    60
-  );
+  return appState.scenario?.vehicle_capacity || appState.config?.defaults?.max_capacity || 60;
 }
 
 function getDefaultSpeed() {
-  return (
-    appState.scenario?.vehicle_speed ||
-    appState.config?.defaults?.speed_units_per_hour ||
-    40
-  );
+  return appState.scenario?.vehicle_speed || appState.config?.defaults?.speed_units_per_hour || 40;
 }
 
 function getNodeCoords(node) {
@@ -50,11 +45,7 @@ function getNormalizedSliderWeights() {
   const sum = wc + wt + wr;
   if (sum <= 0) {
     const def = appState.config?.defaults;
-    return {
-      wc: def?.weight_cost ?? 0.34,
-      wt: def?.weight_time ?? 0.33,
-      wr: def?.weight_risk ?? 0.33,
-    };
+    return { wc: def?.weight_cost ?? 0.34, wt: def?.weight_time ?? 0.33, wr: def?.weight_risk ?? 0.33 };
   }
   return { wc: wc / sum, wt: wt / sum, wr: wr / sum };
 }
@@ -70,8 +61,7 @@ function syncSliderLabels() {
 }
 
 function applyPresetToSliders(presetName) {
-  const presets = appState.config?.solver?.priority_presets || {};
-  const vals = presets[presetName];
+  const vals = appState.config?.solver?.priority_presets?.[presetName];
   if (!vals) return;
   el('wCostSlider').value = String(Math.round(vals[0] * 100));
   el('wTimeSlider').value = String(Math.round(vals[1] * 100));
@@ -79,29 +69,32 @@ function applyPresetToSliders(presetName) {
   syncSliderLabels();
 }
 
-/* ---------- Heterogeneous Vehicle Capacity Groups ---------- */
-function resetCapacityGroups(totalVehicles, defaultCap) {
-  appState.capacityGroups = [{ capacity: defaultCap, count: totalVehicles }];
+/* ---------- Heterogeneous Fleet Groups (Capacity + Avg Speed + Count) ---------- */
+function resetCapacityGroups(totalVehicles, defaultCap, defaultSpd) {
+  appState.capacityGroups = [{ capacity: defaultCap, speed: defaultSpd, count: totalVehicles }];
   renderCapacityGroups();
 }
 
 function reconcileCapacityGroups(totalVehicles) {
-  const capDefault = appState.capacityGroups[0]?.capacity || getDefaultCapacity();
+  const capDef = appState.capacityGroups[0]?.capacity || getDefaultCapacity();
+  const spdDef = appState.capacityGroups[0]?.speed || getDefaultSpeed();
   if (appState.capacityGroups.length === 0) {
-    appState.capacityGroups = [{ capacity: capDefault, count: totalVehicles }];
+    appState.capacityGroups = [{ capacity: capDef, speed: spdDef, count: totalVehicles }];
   }
-  // Cap counts so running sum does not exceed totalVehicles, then auto-append remaining group if under
   let used = 0;
   const clean = [];
   for (const grp of appState.capacityGroups) {
     if (used >= totalVehicles) break;
-    const maxHere = totalVehicles - used;
-    const cnt = Math.max(1, Math.min(maxHere, Math.floor(grp.count) || 1));
-    clean.push({ capacity: Math.max(1, Number(grp.capacity) || capDefault), count: cnt });
+    const cnt = Math.max(1, Math.min(totalVehicles - used, Math.floor(grp.count) || 1));
+    clean.push({
+      capacity: Math.max(1, Number(grp.capacity) || capDef),
+      speed: Math.max(0.5, Number(grp.speed) || spdDef),
+      count: cnt,
+    });
     used += cnt;
   }
   if (used < totalVehicles) {
-    clean.push({ capacity: capDefault, count: totalVehicles - used });
+    clean.push({ capacity: capDef, speed: spdDef, count: totalVehicles - used });
   }
   appState.capacityGroups = clean;
 }
@@ -115,11 +108,11 @@ function renderCapacityGroups() {
   appState.capacityGroups.forEach((grp, idx) => {
     assigned += grp.count;
     const row = document.createElement('div');
-    row.className = 'cap-row';
+    row.className = 'fleet-row';
 
     const capWrap = document.createElement('div');
     const capLbl = document.createElement('label');
-    capLbl.textContent = idx === 0 ? 'Group 1 Cap' : `Group ${idx + 1} Cap`;
+    capLbl.textContent = idx === 0 ? 'G1 Cap' : `G${idx + 1} Cap`;
     const capIn = document.createElement('input');
     capIn.type = 'number';
     capIn.min = '1';
@@ -131,9 +124,23 @@ function renderCapacityGroups() {
     });
     capWrap.append(capLbl, capIn);
 
+    const spdWrap = document.createElement('div');
+    const spdLbl = document.createElement('label');
+    spdLbl.textContent = 'Avg Spd';
+    const spdIn = document.createElement('input');
+    spdIn.type = 'number';
+    spdIn.min = '0.5';
+    spdIn.step = '2';
+    spdIn.value = String(grp.speed);
+    spdIn.addEventListener('change', () => {
+      grp.speed = Math.max(0.5, parseFloat(spdIn.value) || getDefaultSpeed());
+      runComparison(true);
+    });
+    spdWrap.append(spdLbl, spdIn);
+
     const cntWrap = document.createElement('div');
     const cntLbl = document.createElement('label');
-    cntLbl.textContent = 'Vehicles';
+    cntLbl.textContent = 'Vehs';
     const cntIn = document.createElement('input');
     cntIn.type = 'number';
     cntIn.min = '1';
@@ -142,8 +149,6 @@ function renderCapacityGroups() {
     cntIn.disabled = totalVeh === 1 && idx === 0;
     cntIn.addEventListener('change', () => {
       const requested = Math.max(1, parseInt(cntIn.value, 10) || 1);
-      grp.count = Math.min(totalVeh, requested);
-      // Trim or drop groups after this one if needed and auto-create next group for leftover vehicles
       let before = 0;
       for (let k = 0; k < idx; k++) before += appState.capacityGroups[k].count;
       grp.count = Math.min(Math.max(1, totalVeh - before), requested);
@@ -167,7 +172,7 @@ function renderCapacityGroups() {
       runComparison(true);
     });
 
-    row.append(capWrap, cntWrap, rmBtn);
+    row.append(capWrap, spdWrap, cntWrap, rmBtn);
     container.appendChild(row);
   });
 
@@ -176,12 +181,16 @@ function renderCapacityGroups() {
   badge.className = assigned === totalVeh ? 'pill ok' : 'pill warn';
 }
 
-function getExpandedVehicleCapacities(numVeh) {
+function getExpandedVehicleArrays(numVeh) {
   const caps = [];
+  const spds = [];
   appState.capacityGroups.forEach(g => {
-    for (let i = 0; i < g.count; i++) caps.push(g.capacity);
+    for (let i = 0; i < g.count; i++) {
+      caps.push(g.capacity);
+      spds.push(g.speed);
+    }
   });
-  return caps.slice(0, numVeh);
+  return { caps: caps.slice(0, numVeh), spds: spds.slice(0, numVeh) };
 }
 
 function buildConstraints() {
@@ -189,9 +198,12 @@ function buildConstraints() {
   const priority = el('prioritySelect').value;
   const weights = getNormalizedSliderWeights();
   const numVeh = Math.max(1, parseInt(el('numVehicles').value, 10) || 1);
-  const caps = getExpandedVehicleCapacities(numVeh);
-  const minSpeedRaw = el('minRoadSpeed').value.trim();
-  const minSpeed = minSpeedRaw !== '' ? Math.max(0.5, parseFloat(minSpeedRaw)) : null;
+  const { caps, spds } = getExpandedVehicleArrays(numVeh);
+
+  const minRaw = el('minRoadSpeed').value.trim();
+  const maxRaw = el('maxRoadSpeed').value.trim();
+  const minRoadSpeed = minRaw !== '' ? Math.max(0.5, parseFloat(minRaw)) : null;
+  const maxRoadSpeed = maxRaw !== '' ? Math.max(0.5, parseFloat(maxRaw)) : null;
 
   return {
     mode,
@@ -201,8 +213,11 @@ function buildConstraints() {
     num_vehicles: mode === 'tour' ? numVeh : 1,
     vehicle_capacity: caps[0] || getDefaultCapacity(),
     vehicle_capacities: mode === 'tour' ? caps : [],
+    vehicle_speed: mode === 'point_to_point' ? spds[0] : null,
+    vehicle_speeds: spds,
     balance_loads: el('chkBalance').checked,
-    min_road_speed: minSpeed,
+    min_road_speed: minRoadSpeed,
+    max_road_speed: maxRoadSpeed,
     uniform_road_speed: el('chkUniformSpeed').checked,
     enforce_time_windows: el('chkTW').checked,
     enforce_capacity: el('chkCap').checked,
@@ -213,16 +228,11 @@ function buildConstraints() {
   };
 }
 
-function populateScenarioControls(scenario) {
-  appState.scenario = scenario;
-  appState.blockedEdges = [];
-  (scenario.edges || []).forEach(edge => {
-    if (edge.blocked) appState.blockedEdges.push([edge.source, edge.target]);
-  });
-
+function refreshScenarioDropdownHeaders() {
+  const scenario = appState.scenario;
+  if (!scenario) return;
   el('scenarioSubtitle').textContent = `${scenario.name} · ${scenario.nodes.length} nodes · ${(scenario.edges || []).length} roads`;
   el('scenarioDesc').textContent = scenario.description || '';
-
   const totalDemand = scenario.nodes.reduce((acc, n) => acc + (n.demand || 0), 0);
   el('scenarioMeta').innerHTML = `
     <span class="pill">${scenario.nodes.length} stops</span>
@@ -231,14 +241,25 @@ function populateScenarioControls(scenario) {
     <span class="pill">Load ${totalDemand.toFixed(0)}</span>
     ${scenario.use_time_dependent ? '<span class="pill ok">Time-Dep</span>' : ''}
   `;
+}
 
+function populateScenarioControls(scenario) {
+  appState.scenario = scenario;
+  appState.blockedEdges = [];
+  (scenario.edges || []).forEach(edge => {
+    if (edge.blocked) appState.blockedEdges.push([edge.source, edge.target]);
+  });
+
+  refreshScenarioDropdownHeaders();
   el('modeSelect').value = scenario.default_mode || 'tour';
   el('numVehicles').value = '1';
-  resetCapacityGroups(1, getDefaultCapacity());
+  resetCapacityGroups(1, getDefaultCapacity(), getDefaultSpeed());
 
   el('minRoadSpeed').value = '';
+  el('maxRoadSpeed').value = '';
+  el('chkUniformSpeed').checked = false;
   el('bRoadSpeed').value = String(getDefaultSpeed());
-  el('bAllMinSpeed').value = String(getDefaultSpeed());
+  el('bAllMaxSpeed').value = String(getDefaultSpeed());
 
   const originSel = el('originSelect');
   const destSel = el('destSelect');
@@ -257,7 +278,7 @@ function populateScenarioControls(scenario) {
   el('zoomLabel').textContent = '100%';
 }
 
-/* ---------- Canvas Rendering, Pan & Zoom ---------- */
+/* ---------- Canvas Rendering, Pan, Zoom & Vehicle Highlighting ---------- */
 function computeCanvasTransform(canvas, scenario) {
   const pts = scenario.nodes.map(n => ({ node: n, ...getNodeCoords(n) }));
   let minX = pts.length ? Math.min(...pts.map(p => p.x)) : 0;
@@ -267,7 +288,7 @@ function computeCanvasTransform(canvas, scenario) {
   if (maxX - minX < 1e-3) { minX -= 5; maxX += 5; }
   if (maxY - minY < 1e-3) { minY -= 5; maxY += 5; }
 
-  const pad = 38;
+  const pad = 40;
   const baseScale = Math.min(
     (canvas.width - 2 * pad) / (maxX - minX),
     (canvas.height - 2 * pad) / (maxY - minY)
@@ -291,9 +312,10 @@ function computeCanvasTransform(canvas, scenario) {
   };
 }
 
-function drawPathLine(ctx, pathIds, color, width) {
+function drawPathLine(ctx, pathIds, color, width, dash = []) {
   if (!pathIds || pathIds.length < 2) return;
   ctx.beginPath();
+  ctx.setLineDash(dash);
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   pathIds.forEach((id, idx) => {
@@ -303,6 +325,7 @@ function drawPathLine(ctx, pathIds, color, width) {
     else ctx.lineTo(p.x, p.y);
   });
   ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function drawGraph() {
@@ -329,7 +352,6 @@ function drawGraph() {
     appState.blockedEdges.flatMap(([u, v]) => [`${u}|${v}`, `${v}|${u}`])
   );
 
-  // Roads
   (scenario.edges || []).forEach(edge => {
     const a = appState.projectedNodes.get(edge.source);
     const b = appState.projectedNodes.get(edge.target);
@@ -338,39 +360,46 @@ function drawGraph() {
     ctx.beginPath();
     ctx.setLineDash(isClosed ? [6, 5] : []);
     ctx.strokeStyle = isClosed ? '#ef4444' : '#94a3b8';
-    ctx.lineWidth = isClosed ? 2.2 : 1.5;
+    ctx.lineWidth = isClosed ? 2.2 : 1.4;
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
 
-    // Show speed badge on edges when zoomed in or in builder mode
-    if (appState.viewMode === 'builder' && edge.speed_limit) {
+    if (appState.viewMode === 'builder' && (edge.speed_limit || edge.distance)) {
       ctx.setLineDash([]);
       ctx.fillStyle = '#64748b';
       ctx.font = '10px system-ui, sans-serif';
-      const label = `${isClosed ? 'CLOSED ' : ''}${edge.speed_limit}${edge.one_way ? ' →' : ''}`;
-      ctx.fillText(label, (a.x + b.x) / 2 + 4, (a.y + b.y) / 2 - 4);
+      const parts = [];
+      if (isClosed) parts.push('CLOSED');
+      if (edge.distance) parts.push(`${edge.distance}${scenario.distance_unit || 'km'}`);
+      if (edge.speed_limit) parts.push(`max ${edge.speed_limit}`);
+      ctx.fillText(parts.join(' · '), (a.x + b.x) / 2 + 4, (a.y + b.y) / 2 - 4);
     }
   });
   ctx.setLineDash([]);
 
-  // Active solution route(s)
+  // Active solver route(s) with selectable single-vehicle highlighting
   if (appState.viewMode === 'planner') {
     const activeSol = (appState.comparison?.solutions || []).find(
       s => s.algorithm === appState.selectedAlgo
     );
     if (activeSol) {
       if (activeSol.vehicle_routes && activeSol.vehicle_routes.length > 0) {
-        activeSol.vehicle_routes.forEach((vr, idx) => {
-          drawPathLine(ctx, vr.path_ids, FLEET_COLORS[idx % FLEET_COLORS.length], 3.0);
-        });
+        if (appState.selectedVehicleId != null) {
+          activeSol.vehicle_routes
+            .filter(vr => vr.vehicle_id !== appState.selectedVehicleId)
+            .forEach(vr => drawPathLine(ctx, vr.path_ids, 'rgba(148, 163, 184, 0.35)', 2.0, [4, 4]));
+          const chosen = activeSol.vehicle_routes.find(vr => vr.vehicle_id === appState.selectedVehicleId);
+          if (chosen) drawPathLine(ctx, chosen.path_ids, '#2563eb', 3.8);
+        } else {
+          activeSol.vehicle_routes.forEach(vr => drawPathLine(ctx, vr.path_ids, 'rgba(37, 99, 235, 0.55)', 2.8));
+        }
       } else {
-        drawPathLine(ctx, activeSol.path_ids, FLEET_COLORS[0], 3.2);
+        drawPathLine(ctx, activeSol.path_ids, '#2563eb', 3.4);
       }
     }
   }
 
-  // Nodes
   const originId = appState.viewMode === 'builder' ? scenario.origin_id : el('originSelect').value;
   const destId = appState.viewMode === 'builder' ? scenario.destination_id : el('destSelect').value;
   const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text') || '#0f172a';
@@ -386,17 +415,62 @@ function drawGraph() {
           ? '#d97706'
           : '#334155';
     ctx.fill();
-    ctx.fillStyle = textColor;
-    ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText(node.demand > 0 ? `${node.name} (${node.demand})` : node.name, x + 7, y + 3);
+    if (appState.showLabels) {
+      ctx.fillStyle = textColor;
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(node.demand > 0 ? `${node.name} (${node.demand})` : node.name, x + 7, y + 3);
+    }
   });
 }
 
-/* ---------- Comparison Table & Priority Ranking ---------- */
+/* ---------- Comparison Table, Priority Sorting & Vehicle Route List ---------- */
 function sortSolutionsForPriority(solutions) {
   return [...solutions].sort((a, b) => {
     if (a.is_feasible !== b.is_feasible) return a.is_feasible ? -1 : 1;
     return a.objective_score - b.objective_score;
+  });
+}
+
+function renderVehicleRoutesList(activeSolution) {
+  const box = el('vehicleRoutesList');
+  box.innerHTML = '';
+  const routes = activeSolution?.vehicle_routes || [];
+  if (routes.length === 0) {
+    box.classList.add('hidden');
+    appState.selectedVehicleId = null;
+    return;
+  }
+  box.classList.remove('hidden');
+  if (appState.selectedVehicleId != null && !routes.some(r => r.vehicle_id === appState.selectedVehicleId)) {
+    appState.selectedVehicleId = null;
+  }
+
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `veh-btn${appState.selectedVehicleId === null ? ' selected' : ''}`;
+  allBtn.textContent = `All Vehicles (${routes.length})`;
+  allBtn.addEventListener('click', () => {
+    appState.selectedVehicleId = null;
+    renderVehicleRoutesList(activeSolution);
+    el('routeTrace').textContent = formatRouteTrace(activeSolution, null);
+    drawGraph();
+  });
+  box.appendChild(allBtn);
+
+  routes.forEach(vr => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `veh-btn${appState.selectedVehicleId === vr.vehicle_id ? ' selected' : ''}`;
+    const capTxt = vr.capacity_limit != null ? `/${vr.capacity_limit}` : '';
+    const spdTxt = vr.avg_speed != null ? ` · ${vr.avg_speed}spd` : '';
+    btn.textContent = `Vehicle ${vr.vehicle_id} (${vr.total_load.toFixed(0)}${capTxt} load${spdTxt} · ${vr.total_distance.toFixed(1)})`;
+    btn.addEventListener('click', () => {
+      appState.selectedVehicleId = vr.vehicle_id;
+      renderVehicleRoutesList(activeSolution);
+      el('routeTrace').textContent = formatRouteTrace(activeSolution, vr.vehicle_id);
+      drawGraph();
+    });
+    box.appendChild(btn);
   });
 }
 
@@ -407,6 +481,7 @@ function renderComparison(res, { resetSelection = false } = {}) {
 
   if (resetSelection || !appState.selectedAlgo || !ranked.some(s => s.algorithm === appState.selectedAlgo)) {
     appState.selectedAlgo = bestAlgo;
+    appState.selectedVehicleId = null;
   }
 
   const tbody = el('compareTableBody');
@@ -416,23 +491,20 @@ function renderComparison(res, { resetSelection = false } = {}) {
   ranked.forEach((sol, idx) => {
     const tr = document.createElement('tr');
     if (sol.algorithm === appState.selectedAlgo) tr.classList.add('active');
-    const gapText = sol.optimality_gap_pct != null ? `${sol.optimality_gap_pct}% gap` : 'Optimal check';
-    const bestTag = idx === 0 && sol.is_feasible ? ' (Best)' : '';
-    const statusHtml = sol.is_feasible
-      ? `<span class="badge-ok">${gapText}</span>`
-      : `<span class="badge-bad">Infeasible</span>`;
+    const st = formatSolutionStatus(sol, idx);
     tr.innerHTML = `
       <td>${idx + 1}</td>
-      <td>${sol.display_name}${bestTag}</td>
+      <td>${sol.display_name}</td>
       <td>${sol.theoretical_bound || 'Heuristic'}</td>
       <td>${sol.total_distance.toFixed(2)} ${unit}</td>
       <td>${sol.total_time.toFixed(2)} h</td>
       <td>$${sol.total_cost.toFixed(2)}</td>
       <td>${sol.cumulative_risk.toFixed(1)}</td>
-      <td>${statusHtml}</td>
+      <td><span class="${st.ok ? 'badge-ok' : 'badge-bad'}">${st.text}</span></td>
     `;
     tr.addEventListener('click', () => {
       appState.selectedAlgo = sol.algorithm;
+      appState.selectedVehicleId = null;
       renderComparison(appState.comparison, { resetSelection: false });
     });
     tbody.appendChild(tr);
@@ -444,7 +516,8 @@ function renderComparison(res, { resetSelection = false } = {}) {
     el('kpiDist').textContent = `${active.total_distance.toFixed(2)} ${unit}`;
     el('kpiTime').textContent = `${active.total_time.toFixed(2)} h`;
     el('kpiCostRisk').textContent = `$${active.total_cost.toFixed(0)} / ${active.cumulative_risk.toFixed(1)}`;
-    el('routeTrace').textContent = formatRouteTrace(active);
+    renderVehicleRoutesList(active);
+    el('routeTrace').textContent = formatRouteTrace(active, appState.selectedVehicleId);
   }
   drawGraph();
 }
@@ -454,10 +527,10 @@ async function runComparison(resetSelection = true) {
   el('statusNote').textContent = 'Running solvers...';
   try {
     const isSaved = appState.scenarios.some(s => s.id === appState.scenario.id);
-    // Pass full inline scenario when builder modified edges/nodes OR when unsaved
+    const useIdOnly = isSaved && appState.viewMode === 'planner' && !appState.scenarioDirty;
     const res = await compareRoutesApi({
-      scenario_id: isSaved && appState.viewMode === 'planner' && !appState.scenarioDirty ? appState.scenario.id : null,
-      scenario: isSaved && appState.viewMode === 'planner' && !appState.scenarioDirty ? null : appState.scenario,
+      scenario_id: useIdOnly ? appState.scenario.id : null,
+      scenario: useIdOnly ? null : appState.scenario,
       constraints: buildConstraints(),
       include_pareto: false,
     });
@@ -515,7 +588,7 @@ function toggleEdgeBlockedPlanner(edge) {
   runComparison(true);
 }
 
-function handleBuilderPointClick(clickX, clickY) {
+function handleBuilderClick(clickX, clickY) {
   const sc = appState.scenario;
   if (!sc) return;
   const tool = el('bTool').value;
@@ -546,7 +619,6 @@ function handleBuilderPointClick(clickX, clickY) {
     if (sc.nodes.length === 1) sc.origin_id = newId;
     if (sc.nodes.length === 2) sc.destination_id = newId;
     el('bNodeName').value = '';
-    appState.scenarioDirty = true;
     el('statusNote').textContent = `Added ${name}. Total points: ${sc.nodes.length}.`;
   } else if (tool === 'connect_road' && hitNode) {
     if (!appState.connectFirstNodeId) {
@@ -554,9 +626,12 @@ function handleBuilderPointClick(clickX, clickY) {
       el('statusNote').textContent = `Select second point to connect from ${hitNode.name}...`;
     } else if (appState.connectFirstNodeId !== hitNode.id) {
       const closed = el('bRoadClosed').checked;
+      const distRaw = el('bRoadDist').value.trim();
+      const customDist = distRaw !== '' ? Math.max(0.1, parseFloat(distRaw)) : null;
       sc.edges.push({
         source: appState.connectFirstNodeId,
         target: hitNode.id,
+        distance: customDist,
         speed_limit: parseFloat(el('bRoadSpeed').value) || getDefaultSpeed(),
         one_way: el('bOneWay').checked,
         blocked: closed,
@@ -564,7 +639,6 @@ function handleBuilderPointClick(clickX, clickY) {
       });
       if (closed) appState.blockedEdges.push([appState.connectFirstNodeId, hitNode.id]);
       el('blockedCount').textContent = String(appState.blockedEdges.length);
-      appState.scenarioDirty = true;
       el('statusNote').textContent = `Connected road (${closed ? 'Closed' : 'Open'}) to ${hitNode.name}.`;
       appState.connectFirstNodeId = null;
     } else {
@@ -574,17 +648,32 @@ function handleBuilderPointClick(clickX, clickY) {
     hitEdge.blocked = !hitEdge.blocked;
     appState.blockedEdges = sc.edges.filter(e => e.blocked).map(e => [e.source, e.target]);
     el('blockedCount').textContent = String(appState.blockedEdges.length);
-    appState.scenarioDirty = true;
     el('statusNote').textContent = `Road ${hitEdge.source} -> ${hitEdge.target} marked ${hitEdge.blocked ? 'CLOSED' : 'OPEN'}.`;
+  } else if (tool === 'delete_item') {
+    if (hitNode) {
+      if (sc.nodes.length <= 2) {
+        el('statusNote').textContent = 'Map must keep at least 2 points.';
+        return;
+      }
+      sc.nodes = sc.nodes.filter(n => n.id !== hitNode.id);
+      sc.edges = sc.edges.filter(e => e.source !== hitNode.id && e.target !== hitNode.id);
+      if (sc.origin_id === hitNode.id) sc.origin_id = sc.nodes[0].id;
+      if (sc.destination_id === hitNode.id) sc.destination_id = sc.nodes[sc.nodes.length - 1].id;
+      el('statusNote').textContent = `Deleted point ${hitNode.name} and connected roads.`;
+    } else if (hitEdge) {
+      sc.edges = sc.edges.filter(e => e !== hitEdge);
+      appState.blockedEdges = sc.edges.filter(e => e.blocked).map(e => [e.source, e.target]);
+      el('blockedCount').textContent = String(appState.blockedEdges.length);
+      el('statusNote').textContent = `Deleted road ${hitEdge.source} -> ${hitEdge.target}.`;
+    }
   } else if (tool === 'set_origin' && hitNode) {
     sc.origin_id = hitNode.id;
-    appState.scenarioDirty = true;
     el('statusNote').textContent = `Depot / Origin set to ${hitNode.name}.`;
   } else if (tool === 'set_dest' && hitNode) {
     sc.destination_id = hitNode.id;
-    appState.scenarioDirty = true;
     el('statusNote').textContent = `Destination set to ${hitNode.name}.`;
   }
+  refreshScenarioDropdownHeaders();
   drawGraph();
 }
 
@@ -596,9 +685,7 @@ function setupCanvasInteractions() {
     const x = evt.clientX - rect.left;
     const y = evt.clientY - rect.top;
     const tool = el('bTool').value;
-    const canDragNode =
-      appState.viewMode === 'builder' &&
-      (tool === 'move_node' || tool === 'add_node');
+    const canDragNode = appState.viewMode === 'builder' && (tool === 'move_node' || tool === 'add_node');
     const hitNode = canDragNode ? findNearestNode(x, y) : null;
 
     appState.drag = {
@@ -637,7 +724,6 @@ function setupCanvasInteractions() {
           node.lon = node.x;
           node.lat = -node.y;
         }
-        appState.scenarioDirty = true;
         drawGraph();
       }
     }
@@ -662,7 +748,7 @@ function setupCanvasInteractions() {
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
 
     if (appState.viewMode === 'builder') {
-      handleBuilderPointClick(x, y);
+      handleBuilderClick(x, y);
     } else {
       const hitEdge = findNearestEdge(x, y);
       if (hitEdge) toggleEdgeBlockedPlanner(hitEdge);
@@ -708,11 +794,11 @@ function setupPanelResizingAndToggles() {
   window.addEventListener('mousemove', evt => {
     if (!activeResize) return;
     if (activeResize.kind === 'left') {
-      const w = Math.max(220, Math.min(520, activeResize.startW + (evt.clientX - activeResize.startX)));
+      const w = Math.max(240, Math.min(540, activeResize.startW + (evt.clientX - activeResize.startX)));
       sidebar.classList.remove('collapsed');
       sidebar.style.width = `${w}px`;
     } else {
-      const h = Math.max(95, Math.min(460, activeResize.startH - (evt.clientY - activeResize.startY)));
+      const h = Math.max(100, Math.min(480, activeResize.startH - (evt.clientY - activeResize.startY)));
       bottom.classList.remove('collapsed');
       bottom.style.height = `${h}px`;
     }
@@ -741,10 +827,30 @@ function setupPanelResizingAndToggles() {
   }
 }
 
-/* ---------- Custom Map Builder Actions ---------- */
-function setViewMode(mode) {
-  appState.viewMode = mode;
+/* ---------- Custom Map Builder Mode Switching & Snapshot Restore ---------- */
+function setViewMode(mode, { commitBuilder = false } = {}) {
+  if (mode === appState.viewMode) return;
   appState.connectFirstNodeId = null;
+
+  if (mode === 'builder') {
+    // Save active Planner state so leaving Builder without saving restores Planner cleanly
+    appState.plannerBackup = {
+      scenario: structuredClone(appState.scenario),
+      blockedEdges: structuredClone(appState.blockedEdges),
+      scenarioDirty: appState.scenarioDirty,
+      selectedId: el('scenarioSelect').value,
+    };
+    appState.scenario = structuredClone(appState.scenario);
+  } else if (!commitBuilder && appState.plannerBackup) {
+    appState.scenario = appState.plannerBackup.scenario;
+    appState.blockedEdges = appState.plannerBackup.blockedEdges;
+    appState.scenarioDirty = appState.plannerBackup.scenarioDirty;
+    el('scenarioSelect').value = appState.plannerBackup.selectedId;
+    populateScenarioControls(appState.scenario);
+    runComparison(true);
+  }
+
+  appState.viewMode = mode;
   const isPlanner = mode === 'planner';
   el('plannerControls').classList.toggle('hidden', !isPlanner);
   el('builderControls').classList.toggle('hidden', isPlanner);
@@ -753,7 +859,8 @@ function setViewMode(mode) {
   el('mapCanvas').classList.toggle('builder-crosshair', !isPlanner);
   el('canvasHint').textContent = isPlanner
     ? 'Drag empty map to pan, scroll to zoom, click any road to open/close it.'
-    : 'Builder Mode: drag points to reposition, click map to add stops, connect roads or mark Open/Closed.';
+    : 'Builder Mode: drag points, add stops, connect roads with distance/speed, or delete items.';
+  refreshScenarioDropdownHeaders();
   drawGraph();
 }
 
@@ -780,10 +887,10 @@ function startBlankCustomScenario() {
     edges: [{ source: 'depot', target: 'stop_1', speed_limit: defSpeed, one_way: false, blocked: false }],
   };
   appState.blockedEdges = [];
-  appState.scenarioDirty = true;
   appState.viewport = { panX: 0, panY: 0, zoom: 1.0 };
   el('blockedCount').textContent = '0';
   el('statusNote').textContent = 'Blank map created. Drag existing points or click to add more.';
+  refreshScenarioDropdownHeaders();
   drawGraph();
 }
 
@@ -802,12 +909,12 @@ async function saveAndRunCustomMap() {
     if (existingIdx >= 0) appState.scenarios[existingIdx] = saved;
     else {
       appState.scenarios.push(saved);
-      el('scenarioSelect').appendChild(new Option(saved.name, saved.id));
+      el('scenarioSelect').appendChild(new Option(`${saved.name} (${saved.nodes.length} stops · ${saved.default_mode})`, saved.id));
     }
     el('scenarioSelect').value = saved.id;
     appState.scenarioDirty = false;
     populateScenarioControls(saved);
-    setViewMode('planner');
+    setViewMode('planner', { commitBuilder: true });
     await runComparison(true);
   } catch (err) {
     el('statusNote').textContent = `Save error: ${err.message}`;
@@ -841,7 +948,7 @@ async function init() {
     const sc = appState.scenarios.find(s => s.id === scSel.value);
     if (sc) {
       appState.scenarioDirty = false;
-      populateScenarioControls(sc);
+      populateScenarioControls(structuredClone(sc));
       runComparison(true);
     }
   });
@@ -871,7 +978,7 @@ async function init() {
     renderCapacityGroups();
     runComparison(true);
   });
-  ['originSelect', 'destSelect', 'minRoadSpeed', 'chkUniformSpeed', 'chkBalance', 'chkTW', 'chkCap'].forEach(id => {
+  ['originSelect', 'destSelect', 'minRoadSpeed', 'maxRoadSpeed', 'chkUniformSpeed', 'chkBalance', 'chkTW', 'chkCap'].forEach(id => {
     el(id).addEventListener('change', () => runComparison(true));
   });
 
@@ -881,6 +988,11 @@ async function init() {
     (appState.scenario?.edges || []).forEach(e => { e.blocked = false; });
     el('blockedCount').textContent = '0';
     runComparison(true);
+  });
+  el('btnToggleLabels').addEventListener('click', () => {
+    appState.showLabels = !appState.showLabels;
+    el('btnToggleLabels').textContent = `Labels: ${appState.showLabels ? 'ON' : 'OFF'}`;
+    drawGraph();
   });
   el('btnTheme').addEventListener('click', () => {
     document.documentElement.classList.toggle('dark');
@@ -914,27 +1026,26 @@ async function init() {
   el('btnBlankMap').addEventListener('click', startBlankCustomScenario);
   el('btnSaveAndRun').addEventListener('click', saveAndRunCustomMap);
   el('btnRunBuilderPreview').addEventListener('click', async () => {
-    setViewMode('planner');
+    appState.scenarioDirty = true;
+    populateScenarioControls(appState.scenario);
+    setViewMode('planner', { commitBuilder: true });
     await runComparison(true);
   });
-  el('btnApplyAllRoadSpeed').addEventListener('click', () => {
-    const spd = Math.max(0.5, parseFloat(el('bAllMinSpeed').value) || getDefaultSpeed());
+  el('btnApplyAllMaxSpeed').addEventListener('click', () => {
+    const spd = Math.max(1, parseFloat(el('bAllMaxSpeed').value) || getDefaultSpeed());
     (appState.scenario?.edges || []).forEach(e => { e.speed_limit = spd; });
-    appState.scenarioDirty = true;
-    el('minRoadSpeed').value = String(spd);
+    el('maxRoadSpeed').value = String(spd);
     el('chkUniformSpeed').checked = true;
-    el('statusNote').textContent = `Applied speed ${spd} to all roads.`;
+    el('statusNote').textContent = `Applied max speed limit ${spd} to all roads.`;
     drawGraph();
   });
   el('btnApplyMinFloor').addEventListener('click', () => {
-    const floor = Math.max(0.5, parseFloat(el('bAllMinSpeed').value) || getDefaultSpeed());
+    const floor = Math.max(0.5, parseFloat(el('bAllMaxSpeed').value) || getDefaultSpeed());
     (appState.scenario?.edges || []).forEach(e => {
       e.speed_limit = Math.max(floor, e.speed_limit || floor);
     });
-    appState.scenarioDirty = true;
     el('minRoadSpeed').value = String(floor);
-    el('chkUniformSpeed').checked = false;
-    el('statusNote').textContent = `Set minimum speed floor ${floor} on all roads.`;
+    el('statusNote').textContent = `Enforced minimum speed ${floor} across all roads.`;
     drawGraph();
   });
 
