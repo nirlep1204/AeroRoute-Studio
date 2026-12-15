@@ -44,13 +44,14 @@
       padding: 10px 18px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
+      gap: 12px;
     }
     header h1 { margin: 0; font-size: 16px; }
     header small { color: var(--muted); display: block; font-size: 12px; }
     .layout {
       flex: 1;
       display: grid;
-      grid-template-columns: 290px 1fr;
+      grid-template-columns: 310px 1fr;
       min-height: 0;
     }
     aside {
@@ -63,7 +64,7 @@
       gap: 10px;
     }
     label { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; }
-    select, button {
+    select, input[type="number"], input[type="text"], button {
       width: 100%;
       padding: 7px 10px;
       border-radius: 6px;
@@ -72,11 +73,23 @@
       color: var(--text);
       font-size: 13px;
     }
+    input[type="range"] { width: 100%; cursor: pointer; }
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
     button.inline { width: auto; padding: 5px 10px; font-size: 12px; }
+    button.tab-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
     .chk input { width: auto; margin: 0; }
+    .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; }
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
     main {
       padding: 14px;
       display: flex;
@@ -93,7 +106,7 @@
       padding: 10px 12px;
     }
     .card .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-    .card .val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .card .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
     .canvas-wrap {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -101,7 +114,7 @@
       padding: 10px;
     }
     #mapCanvas { width: 100%; height: 320px; display: block; cursor: crosshair; }
-    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
     th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
@@ -111,6 +124,7 @@
     .badge-ok { color: var(--ok); font-weight: 600; }
     .badge-bad { color: var(--bad); font-weight: 600; }
     .row-actions { display: flex; gap: 8px; align-items: center; }
+    .hidden { display: none !important; }
     @media (max-width: 860px) {
       .layout { grid-template-columns: 1fr; }
       .kpis { grid-template-columns: repeat(2, 1fr); }
@@ -124,6 +138,8 @@
       <small id="scenarioSubtitle">Loading scenarios...</small>
     </div>
     <div class="row-actions">
+      <button id="btnViewPlanner" class="inline tab-active" type="button">Route Planner</button>
+      <button id="btnViewBuilder" class="inline" type="button">Build Custom Map</button>
       <button id="btnTheme" class="inline" type="button">Theme</button>
       <button id="btnExportCsv" class="inline" type="button">Export CSV</button>
     </div>
@@ -131,34 +147,112 @@
 
   <div class="layout">
     <aside>
-      <div>
-        <label for="scenarioSelect">Scenario</label>
-        <select id="scenarioSelect"></select>
-      </div>
-      <div>
-        <label for="modeSelect">Mode</label>
-        <select id="modeSelect">
-          <option value="point_to_point">Point-to-Point Path</option>
-          <option value="tour">Full Tour (TSP / VRP)</option>
-        </select>
-      </div>
-      <div>
-        <label for="originSelect">Origin</label>
-        <select id="originSelect"></select>
-      </div>
-      <div id="destGroup">
-        <label for="destSelect">Destination</label>
-        <select id="destSelect"></select>
-      </div>
-      <div>
-        <label for="prioritySelect">Priority</label>
-        <select id="prioritySelect"></select>
-      </div>
-      <label class="chk"><input id="chkTW" type="checkbox" checked /> Enforce Time Windows</label>
-      <label class="chk"><input id="chkCap" type="checkbox" checked /> Enforce Vehicle Capacity</label>
+      <!-- Planner Controls -->
+      <div id="plannerControls" style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <label for="scenarioSelect">Scenario</label>
+          <select id="scenarioSelect"></select>
+        </div>
+        <div>
+          <label for="modeSelect">Mode</label>
+          <select id="modeSelect">
+            <option value="point_to_point">Point-to-Point Path</option>
+            <option value="tour">Delivery / Pickup Tour (TSP / VRP)</option>
+          </select>
+        </div>
+        <div class="row-2">
+          <div>
+            <label for="originSelect">Depot / Origin</label>
+            <select id="originSelect"></select>
+          </div>
+          <div id="destGroup">
+            <label for="destSelect">Destination</label>
+            <select id="destSelect"></select>
+          </div>
+        </div>
 
-      <button id="btnRun" class="primary" type="button">Run Comparison</button>
-      <button id="btnResetBlocked" type="button">Reset Blocked Roads (<span id="blockedCount">0</span>)</button>
+        <div class="box">
+          <div class="row-2">
+            <div>
+              <label for="numVehicles">Vehicles</label>
+              <input id="numVehicles" type="number" min="1" max="10" value="1" />
+            </div>
+            <div>
+              <label for="vehCapacity">Load Cap / Veh</label>
+              <input id="vehCapacity" type="number" min="1" step="5" value="60" />
+            </div>
+          </div>
+          <label class="chk"><input id="chkBalance" type="checkbox" /> Balance Load Across Fleet</label>
+        </div>
+
+        <div class="box">
+          <div>
+            <label for="prioritySelect">Priority Preset</label>
+            <select id="prioritySelect"></select>
+          </div>
+          <div>
+            <div class="slider-row"><span>Cost Weight</span><strong id="lblWCost">34%</strong></div>
+            <input id="wCostSlider" type="range" min="0" max="100" value="34" />
+          </div>
+          <div>
+            <div class="slider-row"><span>Time Weight</span><strong id="lblWTime">33%</strong></div>
+            <input id="wTimeSlider" type="range" min="0" max="100" value="33" />
+          </div>
+          <div>
+            <div class="slider-row"><span>Risk Weight</span><strong id="lblWRisk">33%</strong></div>
+            <input id="wRiskSlider" type="range" min="0" max="100" value="33" />
+          </div>
+        </div>
+
+        <label class="chk"><input id="chkTW" type="checkbox" checked /> Enforce Time Windows</label>
+        <label class="chk"><input id="chkCap" type="checkbox" checked /> Enforce Vehicle Capacity</label>
+
+        <button id="btnRun" class="primary" type="button">Run Comparison</button>
+        <button id="btnResetBlocked" type="button">Reset Blocked Roads (<span id="blockedCount">0</span>)</button>
+      </div>
+
+      <!-- Custom Map Builder Controls -->
+      <div id="builderControls" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <label for="bMapName">Custom Map Name</label>
+          <input id="bMapName" type="text" value="Custom Delivery Map" />
+        </div>
+        <div>
+          <label for="bTool">Canvas Click Tool</label>
+          <select id="bTool">
+            <option value="add_node">Add Stop / Area Point</option>
+            <option value="connect_road">Connect Road (Click 2 Points)</option>
+            <option value="set_origin">Mark Depot / Origin</option>
+            <option value="set_dest">Mark Destination</option>
+          </select>
+        </div>
+        <div class="box">
+          <div class="row-2">
+            <div>
+              <label for="bNodeName">Next Point Name</label>
+              <input id="bNodeName" type="text" placeholder="Area A" />
+            </div>
+            <div>
+              <label for="bNodeDemand">Load / Demand</label>
+              <input id="bNodeDemand" type="number" min="0" step="1" value="10" />
+            </div>
+          </div>
+          <div class="row-2">
+            <div>
+              <label for="bNodeRisk">Risk Score</label>
+              <input id="bNodeRisk" type="number" min="0" step="0.5" value="2" />
+            </div>
+            <div>
+              <label for="bRoadSpeed">Road Speed</label>
+              <input id="bRoadSpeed" type="number" min="1" step="5" value="40" />
+            </div>
+          </div>
+          <label class="chk"><input id="bOneWay" type="checkbox" /> One-Way Road</label>
+        </div>
+        <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run</button>
+        <button id="btnBlankMap" type="button">Start Blank Setup</button>
+      </div>
+
       <p id="statusNote" class="hint"></p>
     </aside>
 
@@ -172,13 +266,14 @@
 
       <div class="canvas-wrap">
         <canvas id="mapCanvas"></canvas>
-        <div class="hint">Click any road segment on the map to block or unblock it and trigger live rerouting.</div>
+        <p id="canvasHint" class="hint">Click any road segment on the map to block or unblock it and trigger live rerouting.</p>
       </div>
 
       <div class="card">
         <table>
           <thead>
             <tr>
+              <th>#</th>
               <th>Algorithm</th>
               <th>Bound</th>
               <th>Distance</th>
