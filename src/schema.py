@@ -80,12 +80,15 @@ class PlanningConstraints(BaseModel):
     prohibit_uturns: bool = False
     left_turn_penalty: float = 0.0
     num_vehicles: int = 1
+    vehicle_capacities: List[float] = Field(default_factory=list)
     depot_ids: List[str] = Field(default_factory=list)
     vehicle_shift_hours: Optional[float] = None
     driver_break_after_hours: Optional[float] = None
     driver_break_duration: float = 0.5
     pickup_delivery_pairs: List[List[str]] = Field(default_factory=list)
     balance_loads: bool = False
+    min_road_speed: Optional[float] = None
+    uniform_road_speed: bool = False
     warm_start: bool = True
     seed: Optional[int] = None
 

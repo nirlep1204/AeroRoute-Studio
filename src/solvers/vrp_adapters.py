@@ -56,6 +56,7 @@ def _assemble_fleet_solution(
     raw_routes: List[Tuple[int, List[int]]],
     elapsed_ms: float,
     theoretical_bound: Optional[str] = None,
+    route_capacities: Optional[List[float]] = None,
 ) -> RouteSolution:
     """Evaluate per-vehicle routes (expanding metric closure legs) into a unified RouteSolution."""
     vehicle_routes: List[VehicleRoute] = []
@@ -75,7 +76,18 @@ def _assemble_fleet_solution(
         if len(seq) < 2:
             continue
         expanded, serve_mask = ctx.expand_tour_indices(seq)
-        ev = ctx.evaluate_path(expanded, mode="tour", serve_mask=serve_mask, vehicle_id=v_num)
+        cap_ovr = (
+            route_capacities[v_num - 1]
+            if route_capacities and v_num - 1 < len(route_capacities)
+            else None
+        )
+        ev = ctx.evaluate_path(
+            expanded,
+            mode="tour",
+            serve_mask=serve_mask,
+            vehicle_id=v_num,
+            capacity_override=cap_ovr,
+        )
 
         tot_dist += ev["total_distance"]
         tot_cost += ev["total_cost"]
@@ -211,7 +223,6 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
         loc_by_idx[c_idx] = loc
 
     num_veh = max(1, ctx.constraints.num_vehicles)
-    cap_scaled = max(1, int(round(ctx.capacity * 10))) if enforce_cap else 10**7
     shift_scaled = (
         int(round(ctx.constraints.vehicle_shift_hours * scale))
         if ctx.constraints.vehicle_shift_hours is not None
@@ -221,10 +232,18 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
     unit_dc = max(1, int(round(nw_c * scale)))
     unit_tc = max(1, int(round((nw_t + 0.5 * nw_r) * scale)))
 
-    for k, (d_idx, dep_obj) in enumerate(depot_objs):
-        v_count = num_veh // len(depot_objs) + (1 if k < (num_veh % len(depot_objs)) else 0)
-        if v_count <= 0:
-            continue
+    # Group vehicles by (depot_pos, capacity) so heterogeneous fleets are modeled cleanly
+    grouped: Dict[Tuple[int, float], int] = {}
+    for v_idx in range(num_veh):
+        depot_pos = v_idx % len(depot_objs)
+        cap_val = ctx.get_vehicle_capacity(v_idx + 1)
+        grouped[(depot_pos, cap_val)] = grouped.get((depot_pos, cap_val), 0) + 1
+
+    type_caps: List[float] = []
+    for (depot_pos, cap_val), v_count in grouped.items():
+        d_idx, dep_obj = depot_objs[depot_pos]
+        cap_scaled = max(1, int(round(cap_val * 10))) if enforce_cap else 10**7
+        type_caps.append(cap_val)
         m.add_vehicle_type(
             num_available=v_count,
             capacity=[cap_scaled],
@@ -235,7 +254,7 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
             shift_duration=shift_scaled,
             unit_distance_cost=unit_dc,
             unit_duration_cost=unit_tc,
-            name=f"veh_{d_idx}",
+            name=f"veh_{d_idx}_{len(type_caps)}",
         )
 
     all_nodes = depots + clients
@@ -252,11 +271,13 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
 
     res = m.solve(stop=MaxRuntime(runtime_sec), seed=ctx.solver_settings.sa_seed, display=False)
     raw_routes: List[Tuple[int, List[int]]] = []
+    route_caps: List[float] = []
     for rt in res.best.routes():
         dep_graph_idx = depots[rt.start_depot()]
         visits = [clients[act.idx] for act in rt if act.is_client()]
         if visits:
             raw_routes.append((dep_graph_idx, [dep_graph_idx, *visits, dep_graph_idx]))
+            route_caps.append(type_caps[rt.vehicle_type()])
 
     if not raw_routes:
         return solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (HGS-VRPTW)")
@@ -269,6 +290,7 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
         raw_routes,
         elapsed,
         theoretical_bound="SOTA HGS",
+        route_capacities=route_caps,
     )
 
 
@@ -357,8 +379,11 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
         return 0 if u in depot_set else max(0, int(round(ctx.nodes[u].demand * 10)))
 
     demand_cb_idx = routing.RegisterUnaryTransitCallback(demand_cb)
-    cap_val = max(1, int(round(ctx.capacity * 10))) if ctx.constraints.enforce_capacity else 10**7
-    routing.AddDimensionWithVehicleCapacity(demand_cb_idx, 0, [cap_val] * num_veh, True, "Capacity")
+    cap_vec = [
+        max(1, int(round(ctx.get_vehicle_capacity(v_id + 1) * 10))) if ctx.constraints.enforce_capacity else 10**7
+        for v_id in range(num_veh)
+    ]
+    routing.AddDimensionWithVehicleCapacity(demand_cb_idx, 0, cap_vec, True, "Capacity")
     cap_dim = routing.GetDimensionOrDie("Capacity")
     if ctx.constraints.balance_loads and num_veh > 1:
         cap_dim.SetGlobalSpanCostCoefficient(50)
@@ -384,6 +409,7 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
         return solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (VRPTW Fallback)")
 
     raw_routes: List[Tuple[int, List[int]]] = []
+    route_caps: List[float] = []
     for v_id in range(num_veh):
         idx = routing.Start(v_id)
         seq: List[int] = []
@@ -393,6 +419,7 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
         seq.append(ordered[manager.IndexToNode(idx)])
         if len(seq) > 2:
             raw_routes.append((seq[0], seq))
+            route_caps.append(ctx.get_vehicle_capacity(v_id + 1))
 
     elapsed = (time.perf_counter() - t0) * 1000.0
     return _assemble_fleet_solution(
@@ -402,6 +429,7 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
         raw_routes,
         elapsed,
         theoretical_bound="SOTA VRPTW",
+        route_capacities=route_caps,
     )
 
 
@@ -441,7 +469,8 @@ def solve_fleet_dispatch(
         for v_id in range(num_veh):
             last = veh_routes[v_id][-1]
             em = ctx.get_tour_edge(last, c_idx)
-            cap_pen = max(0.0, (veh_loads[v_id] + add_load) - ctx.capacity) * 200.0 if ctx.constraints.enforce_capacity else 0.0
+            v_cap = ctx.get_vehicle_capacity(v_id + 1)
+            cap_pen = max(0.0, (veh_loads[v_id] + add_load) - v_cap) * 200.0 if ctx.constraints.enforce_capacity else 0.0
             bal_pen = veh_loads[v_id] * 1.5 if ctx.constraints.balance_loads else 0.0
             cand = em.distance + cap_pen + bal_pen + (1e5 if em.blocked else 0.0)
             if cand < best_cost:
@@ -455,10 +484,14 @@ def solve_fleet_dispatch(
             veh_loads[best_v] += ctx.nodes[pair_del].demand
 
     raw_routes: List[Tuple[int, List[int]]] = []
-    for _k, rt in enumerate(veh_routes):
+    route_caps: List[float] = []
+    for k, rt in enumerate(veh_routes):
         if len(rt) > 1:
             dep = rt[0]
             raw_routes.append((dep, [*rt, dep]))
+            route_caps.append(ctx.get_vehicle_capacity(k + 1))
 
     elapsed = (time.perf_counter() - t0) * 1000.0
-    return _assemble_fleet_solution(ctx, algorithm_id, display_name, raw_routes, elapsed)
+    return _assemble_fleet_solution(
+        ctx, algorithm_id, display_name, raw_routes, elapsed, route_capacities=route_caps
+    )

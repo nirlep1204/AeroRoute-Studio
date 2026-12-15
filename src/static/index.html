@@ -3,191 +3,356 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroRoute Studio — Route Planner</title>
+  <title>AeroRoute Studio — Fleet Dispatch &amp; Route Optimization</title>
   <style>
     :root {
       --bg: #f1f5f9;
       --panel: #ffffff;
+      --panel-alt: #f8fafc;
       --border: #cbd5e1;
       --text: #0f172a;
       --muted: #475569;
       --accent: #2563eb;
       --accent-soft: rgba(37, 99, 235, 0.12);
       --ok: #059669;
+      --warn: #d97706;
       --bad: #dc2626;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
     html.dark {
-      --bg: #0f172a;
-      --panel: #1e293b;
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #1e293b;
       --border: #334155;
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #60a5fa;
       --accent-soft: rgba(96, 165, 250, 0.16);
       --ok: #34d399;
+      --warn: #fbbf24;
       --bad: #f87171;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
+      height: 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
+      overflow: hidden;
     }
+    body { display: flex; flex-direction: column; }
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 18px;
+      padding: 8px 14px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      gap: 12px;
+      gap: 10px;
+      flex-shrink: 0;
     }
-    header h1 { margin: 0; font-size: 16px; }
-    header small { color: var(--muted); display: block; font-size: 12px; }
-    .layout {
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-badge {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: var(--accent); color: #fff; font-weight: 800; font-size: 13px;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 15px; line-height: 1.2; }
+    .brand small { color: var(--muted); display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+    /* Workspace Grid with Draggable Resizers */
+    .workspace {
       flex: 1;
-      display: grid;
-      grid-template-columns: 310px 1fr;
+      display: flex;
       min-height: 0;
+      width: 100%;
+      overflow: hidden;
     }
-    aside {
+    aside#leftSidebar {
+      width: 330px;
+      min-width: 220px;
+      max-width: 520px;
       background: var(--panel);
       border-right: 1px solid var(--border);
-      padding: 14px;
+      padding: 12px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      flex-shrink: 0;
     }
-    label { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; }
-    select, input[type="number"], input[type="text"], button {
-      width: 100%;
-      padding: 7px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13px;
+    aside#leftSidebar.collapsed {
+      width: 0 !important;
+      min-width: 0 !important;
+      padding: 0 !important;
+      border-right: none !important;
+      overflow: hidden !important;
     }
-    input[type="range"] { width: 100%; cursor: pointer; }
-    button { cursor: pointer; font-weight: 600; }
-    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    button.inline { width: auto; padding: 5px 10px; font-size: 12px; }
-    button.tab-active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-    .chk input { width: auto; margin: 0; }
-    .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; }
-    .box {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px;
+    .resizer-v {
+      width: 5px;
+      cursor: col-resize;
+      background: transparent;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .resizer-v:hover, .resizer-v.dragging { background: var(--accent); }
+    .resizer-h {
+      height: 5px;
+      cursor: row-resize;
+      background: transparent;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .resizer-h:hover, .resizer-h.dragging { background: var(--accent); }
+
+    main.main-area {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      overflow: hidden;
     }
-    main {
-      padding: 14px;
+
+    label { font-size: 11px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.02em; }
+    select, input[type="number"], input[type="text"], button {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      font-size: 13px;
+    }
+    input[type="range"] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.inline { width: auto; padding: 5px 10px; font-size: 12px; }
+    button.tab-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.tiny { width: auto; padding: 3px 7px; font-size: 11px; }
+
+    .section-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      background: var(--panel-alt);
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      overflow-y: auto;
-      min-height: 0;
+      gap: 7px;
     }
-    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cap-row { display: grid; grid-template-columns: 1fr 84px auto; gap: 6px; align-items: end; }
+    .chk { display: flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text); margin: 0; }
+    .chk input { width: auto; margin: 0; }
+    .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 1px; }
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 4px; font-size: 11px; color: var(--muted); }
+    .pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      font-size: 11px;
+    }
+    .pill.ok { color: var(--ok); border-color: var(--ok); }
+    .pill.warn { color: var(--warn); border-color: var(--warn); }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      flex-shrink: 0;
+    }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 8px 11px;
+      box-shadow: var(--shadow);
     }
-    .card .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-    .card .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .card .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .card .val { font-size: 15px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Expandable Map Canvas */
     .canvas-wrap {
+      flex: 1;
+      min-height: 180px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
     }
-    #mapCanvas { width: 100%; height: 320px; display: block; cursor: crosshair; }
-    .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
-    th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+    .canvas-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-alt);
+      font-size: 11.5px;
+      color: var(--muted);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .canvas-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+    #mapCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #mapCanvas.dragging-node { cursor: grabbing; }
+    #mapCanvas.builder-crosshair { cursor: crosshair; }
+
+    /* Bottom Comparison Panel */
+    section#bottomPanel {
+      height: 220px;
+      min-height: 95px;
+      max-height: 460px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    section#bottomPanel.collapsed {
+      height: 0 !important;
+      min-height: 0 !important;
+      border: none !important;
+      overflow: hidden !important;
+    }
+    .table-scroll { flex: 1; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--panel-alt);
+      z-index: 1;
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 7px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
     tbody tr { cursor: pointer; }
     tbody tr:hover { background: var(--accent-soft); }
     tbody tr.active { background: var(--accent-soft); font-weight: 600; }
     .badge-ok { color: var(--ok); font-weight: 600; }
     .badge-bad { color: var(--bad); font-weight: 600; }
-    .row-actions { display: flex; gap: 8px; align-items: center; }
+    .trace-bar {
+      padding: 6px 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--panel-alt);
+      white-space: nowrap;
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .hint { font-size: 11.5px; color: var(--muted); margin: 0; }
     .hidden { display: none !important; }
-    @media (max-width: 860px) {
-      .layout { grid-template-columns: 1fr; }
+
+    @media (max-width: 820px) {
       .kpis { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>AeroRoute Studio</h1>
-      <small id="scenarioSubtitle">Loading scenarios...</small>
+    <div class="brand">
+      <button id="btnToggleSidebar" class="inline" type="button" title="Collapse or expand control sidebar">Controls</button>
+      <div class="brand-badge">AR</div>
+      <div>
+        <h1>AeroRoute Studio</h1>
+        <small id="scenarioSubtitle">Loading scenarios...</small>
+      </div>
     </div>
     <div class="row-actions">
       <button id="btnViewPlanner" class="inline tab-active" type="button">Route Planner</button>
-      <button id="btnViewBuilder" class="inline" type="button">Build Custom Map</button>
+      <button id="btnViewBuilder" class="inline" type="button">Custom Map Builder</button>
+      <button id="btnToggleBottom" class="inline" type="button">Results Table</button>
       <button id="btnTheme" class="inline" type="button">Theme</button>
       <button id="btnExportCsv" class="inline" type="button">Export CSV</button>
     </div>
   </header>
 
-  <div class="layout">
-    <aside>
+  <div class="workspace">
+    <aside id="leftSidebar">
       <!-- Planner Controls -->
-      <div id="plannerControls" style="display:flex; flex-direction:column; gap:10px;">
-        <div>
-          <label for="scenarioSelect">Scenario</label>
-          <select id="scenarioSelect"></select>
-        </div>
-        <div>
-          <label for="modeSelect">Mode</label>
-          <select id="modeSelect">
-            <option value="point_to_point">Point-to-Point Path</option>
-            <option value="tour">Delivery / Pickup Tour (TSP / VRP)</option>
-          </select>
-        </div>
-        <div class="row-2">
+      <div id="plannerControls" style="display:flex; flex-direction:column; gap:9px;">
+        <div class="section-box">
           <div>
-            <label for="originSelect">Depot / Origin</label>
-            <select id="originSelect"></select>
+            <label for="scenarioSelect">Scenario</label>
+            <select id="scenarioSelect"></select>
           </div>
-          <div id="destGroup">
-            <label for="destSelect">Destination</label>
-            <select id="destSelect"></select>
+          <p id="scenarioDesc" class="hint"></p>
+          <div id="scenarioMeta" class="meta-pills"></div>
+        </div>
+
+        <div class="section-box">
+          <div>
+            <label for="modeSelect">Dispatch Mode</label>
+            <select id="modeSelect">
+              <option value="point_to_point">Point-to-Point Corridor</option>
+              <option value="tour">Multi-Stop Pickup / Delivery Tour</option>
+            </select>
+          </div>
+          <div class="row-2">
+            <div>
+              <label for="originSelect">Depot / Origin</label>
+              <select id="originSelect"></select>
+            </div>
+            <div id="destGroup">
+              <label for="destSelect">Destination</label>
+              <select id="destSelect"></select>
+            </div>
           </div>
         </div>
 
-        <div class="box">
+        <div class="section-box">
           <div class="row-2">
             <div>
-              <label for="numVehicles">Vehicles</label>
-              <input id="numVehicles" type="number" min="1" max="10" value="1" />
+              <label for="numVehicles">Total Vehicles</label>
+              <input id="numVehicles" type="number" min="1" max="20" value="1" />
             </div>
             <div>
-              <label for="vehCapacity">Load Cap / Veh</label>
-              <input id="vehCapacity" type="number" min="1" step="5" value="60" />
+              <label for="minRoadSpeed">All Roads Min Speed</label>
+              <input id="minRoadSpeed" type="number" min="0.5" step="1" placeholder="Scenario default" />
             </div>
+          </div>
+          <label class="chk"><input id="chkUniformSpeed" type="checkbox" /> Same Speed For All Roads</label>
+
+          <div>
+            <div class="slider-row">
+              <label style="margin:0;">Vehicle Capacities</label>
+              <span id="capAllocStatus" class="pill ok">1 / 1</span>
+            </div>
+            <div id="capacityGroups" style="display:flex; flex-direction:column; gap:5px; margin-top:4px;"></div>
           </div>
           <label class="chk"><input id="chkBalance" type="checkbox" /> Balance Load Across Fleet</label>
         </div>
 
-        <div class="box">
+        <div class="section-box">
           <div>
-            <label for="prioritySelect">Priority Preset</label>
+            <label for="prioritySelect">Priority Objective</label>
             <select id="prioritySelect"></select>
           </div>
           <div>
@@ -204,42 +369,48 @@
           </div>
         </div>
 
-        <label class="chk"><input id="chkTW" type="checkbox" checked /> Enforce Time Windows</label>
-        <label class="chk"><input id="chkCap" type="checkbox" checked /> Enforce Vehicle Capacity</label>
-
-        <button id="btnRun" class="primary" type="button">Run Comparison</button>
-        <button id="btnResetBlocked" type="button">Reset Blocked Roads (<span id="blockedCount">0</span>)</button>
+        <div class="section-box">
+          <label class="chk"><input id="chkTW" type="checkbox" checked /> Enforce Time Windows</label>
+          <label class="chk"><input id="chkCap" type="checkbox" checked /> Enforce Vehicle Capacity</label>
+          <button id="btnRun" class="primary" type="button">Run Comparison</button>
+          <button id="btnResetBlocked" type="button">Reset Closed Roads (<span id="blockedCount">0</span>)</button>
+        </div>
       </div>
 
       <!-- Custom Map Builder Controls -->
-      <div id="builderControls" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-        <div>
-          <label for="bMapName">Custom Map Name</label>
-          <input id="bMapName" type="text" value="Custom Delivery Map" />
+      <div id="builderControls" class="hidden" style="display:flex; flex-direction:column; gap:9px;">
+        <div class="section-box">
+          <div>
+            <label for="bMapName">Custom Map Name</label>
+            <input id="bMapName" type="text" value="Custom Delivery Network" />
+          </div>
+          <div>
+            <label for="bTool">Builder Action</label>
+            <select id="bTool">
+              <option value="move_node">Drag / Move Point</option>
+              <option value="add_node">Add Point (or Drag Existing)</option>
+              <option value="connect_road">Connect Road (Click 2 Points)</option>
+              <option value="toggle_road">Mark Road Open / Closed</option>
+              <option value="set_origin">Set Depot / Origin</option>
+              <option value="set_dest">Set Destination</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label for="bTool">Canvas Click Tool</label>
-          <select id="bTool">
-            <option value="add_node">Add Stop / Area Point</option>
-            <option value="connect_road">Connect Road (Click 2 Points)</option>
-            <option value="set_origin">Mark Depot / Origin</option>
-            <option value="set_dest">Mark Destination</option>
-          </select>
-        </div>
-        <div class="box">
+
+        <div class="section-box">
           <div class="row-2">
             <div>
-              <label for="bNodeName">Next Point Name</label>
+              <label for="bNodeName">Point Name</label>
               <input id="bNodeName" type="text" placeholder="Area A" />
             </div>
             <div>
-              <label for="bNodeDemand">Load / Demand</label>
+              <label for="bNodeDemand">Area Load</label>
               <input id="bNodeDemand" type="number" min="0" step="1" value="10" />
             </div>
           </div>
           <div class="row-2">
             <div>
-              <label for="bNodeRisk">Risk Score</label>
+              <label for="bNodeRisk">Point Risk</label>
               <input id="bNodeRisk" type="number" min="0" step="0.5" value="2" />
             </div>
             <div>
@@ -247,46 +418,85 @@
               <input id="bRoadSpeed" type="number" min="1" step="5" value="40" />
             </div>
           </div>
-          <label class="chk"><input id="bOneWay" type="checkbox" /> One-Way Road</label>
+          <div class="row-2">
+            <label class="chk"><input id="bOneWay" type="checkbox" /> One-Way</label>
+            <label class="chk"><input id="bRoadClosed" type="checkbox" /> Start Closed</label>
+          </div>
         </div>
-        <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run</button>
-        <button id="btnBlankMap" type="button">Start Blank Setup</button>
+
+        <div class="section-box">
+          <div class="row-2">
+            <div>
+              <label for="bAllMinSpeed">All Roads Speed</label>
+              <input id="bAllMinSpeed" type="number" min="0.5" step="1" value="30" />
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button id="btnApplyAllRoadSpeed" type="button">Apply Same To All</button>
+            </div>
+          </div>
+          <button id="btnApplyMinFloor" type="button">Raise Slower Roads To Min</button>
+        </div>
+
+        <div class="section-box">
+          <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run</button>
+          <button id="btnRunBuilderPreview" type="button">Test Map Without Saving</button>
+          <button id="btnBlankMap" type="button">New Blank Setup</button>
+        </div>
       </div>
 
       <p id="statusNote" class="hint"></p>
     </aside>
 
-    <main>
+    <div id="leftResizer" class="resizer-v" title="Drag to resize sidebar"></div>
+
+    <main class="main-area">
       <div class="kpis">
-        <div class="card"><div class="lbl">Best Solver</div><div id="kpiAlgo" class="val">—</div></div>
-        <div class="card"><div class="lbl">Distance</div><div id="kpiDist" class="val">—</div></div>
-        <div class="card"><div class="lbl">Time</div><div id="kpiTime" class="val">—</div></div>
+        <div class="card"><div class="lbl">Top Ranked Solver</div><div id="kpiAlgo" class="val">—</div></div>
+        <div class="card"><div class="lbl">Total Distance</div><div id="kpiDist" class="val">—</div></div>
+        <div class="card"><div class="lbl">Total Time</div><div id="kpiTime" class="val">—</div></div>
         <div class="card"><div class="lbl">Cost / Risk</div><div id="kpiCostRisk" class="val">—</div></div>
       </div>
 
       <div class="canvas-wrap">
-        <canvas id="mapCanvas"></canvas>
-        <p id="canvasHint" class="hint">Click any road segment on the map to block or unblock it and trigger live rerouting.</p>
+        <div class="canvas-toolbar">
+          <span id="canvasHint">Drag empty map to pan, scroll to zoom, click any road to open/close it.</span>
+          <div class="row-actions">
+            <span class="pill" style="color:var(--ok);">● Depot</span>
+            <span class="pill" style="color:var(--warn);">● Dest</span>
+            <span class="pill" style="color:var(--bad);">┄ Closed</span>
+            <button id="btnZoomOut" class="tiny" type="button">-</button>
+            <span id="zoomLabel" class="pill">100%</span>
+            <button id="btnZoomIn" class="tiny" type="button">+</button>
+            <button id="btnZoomReset" class="tiny" type="button">Fit Map</button>
+          </div>
+        </div>
+        <div class="canvas-stage">
+          <canvas id="mapCanvas"></canvas>
+        </div>
       </div>
 
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Algorithm</th>
-              <th>Bound</th>
-              <th>Distance</th>
-              <th>Time</th>
-              <th>Cost</th>
-              <th>Risk</th>
-              <th>Gap / Status</th>
-            </tr>
-          </thead>
-          <tbody id="compareTableBody"></tbody>
-        </table>
-        <p id="routeTrace" class="hint"></p>
-      </div>
+      <div id="bottomResizer" class="resizer-h" title="Drag to resize map vs results table"></div>
+
+      <section id="bottomPanel">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Algorithm</th>
+                <th>Bound</th>
+                <th>Distance</th>
+                <th>Time</th>
+                <th>Cost</th>
+                <th>Risk</th>
+                <th>Gap / Status</th>
+              </tr>
+            </thead>
+            <tbody id="compareTableBody"></tbody>
+          </table>
+        </div>
+        <div id="routeTrace" class="trace-bar">Select a solver row to inspect its route.</div>
+      </section>
     </main>
   </div>
 

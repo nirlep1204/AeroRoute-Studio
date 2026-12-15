@@ -2061,6 +2061,13 @@
             "title": "Num Vehicles",
             "default": 1
           },
+          "vehicle_capacities": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Vehicle Capacities"
+          },
           "depot_ids": {
             "items": {
               "type": "string"
@@ -2108,6 +2115,22 @@
           "balance_loads": {
             "type": "boolean",
             "title": "Balance Loads",
+            "default": false
+          },
+          "min_road_speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Road Speed"
+          },
+          "uniform_road_speed": {
+            "type": "boolean",
+            "title": "Uniform Road Speed",
             "default": false
           },
           "warm_start": {

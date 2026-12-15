@@ -260,12 +260,15 @@ export interface PlanningConstraints {
   prohibit_uturns?: boolean;
   left_turn_penalty?: number;
   num_vehicles?: number;
+  vehicle_capacities?: Array<number>;
   depot_ids?: Array<string>;
   vehicle_shift_hours?: number | null;
   driver_break_after_hours?: number | null;
   driver_break_duration?: number;
   pickup_delivery_pairs?: Array<Array<string>>;
   balance_loads?: boolean;
+  min_road_speed?: number | null;
+  uniform_road_speed?: boolean;
   warm_start?: boolean;
   seed?: number | null;
 }

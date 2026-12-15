@@ -188,11 +188,19 @@ class GraphContext:
                 edge_risk = edge_obj.risk_score if edge_obj else 0.0
                 is_blocked = (i, j) in self.blocked_pairs
 
-                effective_speed = (
+                raw_speed = (
                     edge_obj.speed_limit * speed_scale
                     if (edge_obj and edge_obj.speed_limit is not None)
                     else self.speed
                 )
+                if constraints.min_road_speed is not None:
+                    effective_speed = (
+                        constraints.min_road_speed
+                        if constraints.uniform_road_speed
+                        else max(constraints.min_road_speed, raw_speed)
+                    )
+                else:
+                    effective_speed = raw_speed
                 traffic_mult = edge_obj.traffic_factor if edge_obj else 1.0
                 r_type = edge_obj.road_type if edge_obj else "corridor"
                 r_cap = edge_obj.road_capacity if edge_obj else 25.0
@@ -230,7 +238,7 @@ class GraphContext:
         peak_speed_mult = 1.05 if self.use_time_dependent else 1.0
         self.max_effective_speed = (
             max(
-                [self.speed]
+                [self.speed, *(constraints.min_road_speed for _ in [0] if constraints.min_road_speed is not None)]
                 + [
                     (edge.speed_limit * speed_scale) / max(0.1, edge.traffic_factor)
                     for edge in scenario.edges
@@ -263,6 +271,13 @@ class GraphContext:
         self.closure_metrics: Dict[Tuple[int, int], EdgeMetrics] = {}
         if self.use_metric_closure:
             self._build_metric_closure()
+
+    def get_vehicle_capacity(self, vehicle_id: int) -> float:
+        """Return capacity configured for vehicle_id (1-indexed), falling back to self.capacity."""
+        caps = self.constraints.vehicle_capacities
+        if caps and 1 <= vehicle_id <= len(caps):
+            return caps[vehicle_id - 1]
+        return self.capacity
 
     def resolve_weights(
         self,
@@ -463,6 +478,7 @@ class GraphContext:
         override_weights: Optional[Tuple[float, float, float]] = None,
         serve_mask: Optional[List[bool]] = None,
         vehicle_id: int = 1,
+        capacity_override: Optional[float] = None,
     ) -> dict:
         if not path_indices:
             return {
@@ -622,10 +638,11 @@ class GraphContext:
                 f"Shift exceeded: {total_time:.2f}h > {self.constraints.vehicle_shift_hours:.2f}h"
             )
 
+        capacity_limit = capacity_override if capacity_override is not None else self.get_vehicle_capacity(vehicle_id)
         capacity_excess = 0.0
-        if self.constraints.enforce_capacity and cum_load > self.capacity + 1e-6:
-            capacity_excess = cum_load - self.capacity
-            violations.append(f"Capacity exceeded: {cum_load:.1f} > {self.capacity:.1f}")
+        if self.constraints.enforce_capacity and cum_load > capacity_limit + 1e-6:
+            capacity_excess = cum_load - capacity_limit
+            violations.append(f"Capacity exceeded: {cum_load:.1f} > {capacity_limit:.1f}")
 
         budget_excess = 0.0
         if self.constraints.max_budget is not None and cum_cost > self.constraints.max_budget + 1e-6:
