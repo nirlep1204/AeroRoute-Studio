@@ -27,6 +27,30 @@ solver:
   penalty_capacity_violation: 1500.0
   penalty_blocked_edge: 100000.0
   penalty_budget_violation: 1200.0
+  budget_penalty_scale: 0.01
+  blocked_hop_penalty: 1000000.0
+  eps: 1.0e-9
+  time_window_eps: 1.0e-6
+  dist_tie_weight: 1.0e-4
+  frontier_trace_limit: 12
+  visited_trace_limit: 100
+  pareto_max_pops: 6000
+  pareto_max_goals: 36
+  namoa_max_pops: 5000
+  namoa_max_goals: 32
+  alt_num_landmarks: 4
+  ch_witness_max_hops: 8
+  sa_temp_scale: 0.001
+  sa_two_opt_prob: 0.35
+  sa_warm_start_max_stops: 35
+  sa_large_tour_threshold: 25
+  sa_large_tour_two_opt_passes: 12
+  ci_exact_max_unvisited: 18
+  ci_tw_urgency_weight: 0.05
+  greedy_min_weight: 0.05
+  fleet_balance_weight: 0.08
+  vrp_cost_scale: 100
+  vrp_obj_scale: 10000
   priority_presets:
     balanced: [0.34, 0.33, 0.33]
     money: [1.0, 0.0, 0.0]

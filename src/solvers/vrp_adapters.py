@@ -130,15 +130,9 @@ def _assemble_fleet_solution(
             vehicle_routes=vehicle_routes,
         )
 
-    w_c, w_t, w_r = (
-        ctx.constraints.weight_cost,
-        ctx.constraints.weight_time,
-        ctx.constraints.weight_risk,
-    )
-    w_sum = max(1e-9, w_c + w_t + w_r)
-    nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
+    nw_c, nw_t, nw_r = ctx.normalized_weights()
     load_imbalance = (max(loads) - min(loads)) / max(1.0, ctx.capacity) if len(loads) > 1 else 0.0
-    balance_term = 0.08 * load_imbalance if ctx.constraints.balance_loads else 0.0
+    balance_term = ctx.solver_settings.fleet_balance_weight * load_imbalance if ctx.constraints.balance_loads else 0.0
     obj = (
         nw_c * (tot_cost / ctx.ref_cost)
         + nw_t * (max_time / ctx.ref_time)
@@ -181,7 +175,7 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
             ctx, "pyvrp", "PyVRP (HGS-VRPTW)", [(depots[0], [depots[0]])], (time.perf_counter() - t0) * 1000.0
         )
 
-    scale = 100
+    scale = ctx.solver_settings.vrp_cost_scale
     m = pyvrp.Model()
     loc_by_idx: Dict[int, Any] = {}
     depot_objs: List[Tuple[int, Any]] = []
@@ -223,10 +217,9 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
         if ctx.constraints.vehicle_shift_hours is not None
         else max_tw_default
     )
-    w_c, w_t, w_r = ctx.constraints.weight_cost, ctx.constraints.weight_time, ctx.constraints.weight_risk
-    w_sum = max(1e-9, w_c + w_t + w_r)
-    unit_dc = max(1, int(round((w_c / w_sum) * 100)))
-    unit_tc = max(1, int(round(((w_t + 0.5 * w_r) / w_sum) * 100)))
+    nw_c, nw_t, nw_r = ctx.normalized_weights()
+    unit_dc = max(1, int(round(nw_c * scale)))
+    unit_tc = max(1, int(round((nw_t + 0.5 * nw_r) * scale)))
 
     for k, (d_idx, dep_obj) in enumerate(depot_objs):
         v_count = num_veh // len(depot_objs) + (1 if k < (num_veh % len(depot_objs)) else 0)
@@ -301,10 +294,9 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
     manager = pywrapcp.RoutingIndexManager(len(ordered), num_veh, starts, ends)
     routing = pywrapcp.RoutingModel(manager)
 
-    scale = 100
-    w_c, w_t, w_r = ctx.constraints.weight_cost, ctx.constraints.weight_time, ctx.constraints.weight_risk
-    w_sum = max(1e-9, w_c + w_t + w_r)
-    nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
+    scale = ctx.solver_settings.vrp_cost_scale
+    obj_scale = ctx.solver_settings.vrp_obj_scale
+    nw_c, nw_t, nw_r = ctx.normalized_weights()
 
     def cost_cb(from_index: int, to_index: int) -> int:
         u = ordered[manager.IndexToNode(from_index)]
@@ -319,7 +311,7 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
             + nw_t * (em.travel_time / ctx.ref_time)
             + nw_r * ((ctx.nodes[v].risk + em.edge_risk) / ctx.ref_risk)
         )
-        return max(1, int(round(obj_val * 10000)))
+        return max(1, int(round(obj_val * obj_scale)))
 
     transit_cb_idx = routing.RegisterTransitCallback(cost_cb)
     routing.SetArcCostEvaluatorOfAllVehicles(transit_cb_idx)

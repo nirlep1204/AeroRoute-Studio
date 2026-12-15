@@ -1,1000 +1,198 @@
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroRoute Studio — City Map Builder &amp; Route Dispatch</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400..600,0..1,0" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <title>AeroRoute Studio — Route Planner</title>
   <style>
     :root {
-      color-scheme: light;
-      --bg-app: #eef2f7;
-      --bg-panel: #ffffff;
-      --bg-panel-alt: #f8fafc;
-      --bg-elevated: #f1f5f9;
-      --bg-input: #ffffff;
-      --bg-glass: rgba(255, 255, 255, 0.90);
-      --border-subtle: #cbd5e1;
-      --border-soft: #e2e8f0;
-      --text-main: #0f172a;
-      --text-muted: #475569;
-      --text-dim: #64748b;
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
       --accent: #2563eb;
       --accent-soft: rgba(37, 99, 235, 0.12);
-      --accent-border: rgba(37, 99, 235, 0.38);
-      --accent-text: #1d4ed8;
-      --emerald: #059669;
-      --emerald-soft: rgba(5, 150, 105, 0.12);
-      --amber: #d97706;
-      --amber-soft: rgba(217, 119, 6, 0.14);
-      --danger: #dc2626;
-      --danger-soft: rgba(220, 38, 38, 0.12);
-      --violet: #7c3aed;
-      --shadow-float: 0 8px 24px rgba(15, 23, 42, 0.10);
+      --ok: #059669;
+      --bad: #dc2626;
     }
-
     html.dark {
-      color-scheme: dark;
-      --bg-app: #0c0e13;
-      --bg-panel: #14171f;
-      --bg-panel-alt: #1a1d26;
-      --bg-elevated: #222633;
-      --bg-input: #0c0e13;
-      --bg-glass: rgba(24, 28, 38, 0.88);
-      --border-subtle: #33394a;
-      --border-soft: #252a37;
-      --text-main: #e6e9f2;
-      --text-muted: #b4bccf;
-      --text-dim: #7f889e;
-      --accent: #4d8eff;
-      --accent-soft: rgba(77, 142, 255, 0.16);
-      --accent-border: rgba(173, 198, 255, 0.40);
-      --accent-text: #adc6ff;
-      --emerald: #4edea3;
-      --emerald-soft: rgba(78, 222, 163, 0.14);
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.16);
-      --danger: #ffb4ab;
-      --danger-soft: rgba(239, 68, 68, 0.16);
-      --violet: #ddb7ff;
-      --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.16);
+      --ok: #34d399;
+      --bad: #f87171;
     }
-
     * { box-sizing: border-box; }
-    html, body {
+    body {
       margin: 0;
-      padding: 0;
-      height: 100%;
-      background: var(--bg-app);
-      color: var(--text-main);
-      font-family: "Inter", system-ui, sans-serif;
-      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
-
-    .font-display { font-family: "Plus Jakarta Sans", system-ui, sans-serif; }
-    .font-mono { font-family: "JetBrains Mono", monospace; }
-    .tabular-nums { font-variant-numeric: tabular-nums; }
-
-    .surface-panel { background: var(--bg-panel); border-color: var(--border-subtle); }
-    .surface-alt { background: var(--bg-panel-alt); border-color: var(--border-soft); }
-    .surface-elevated { background: var(--bg-elevated); border-color: var(--border-subtle); }
-    .surface-glass { background: var(--bg-glass); backdrop-filter: blur(12px); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-float); }
-
-    input.theme-input,
-    select.theme-input,
-    textarea.theme-input,
-    .theme-input {
-      background-color: var(--bg-input) !important;
-      border: 1px solid var(--border-subtle) !important;
-      color: var(--text-main) !important;
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 16px; }
+    header small { color: var(--muted); display: block; font-size: 12px; }
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      min-height: 0;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    label { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; }
+    select, button {
+      width: 100%;
+      padding: 7px 10px;
       border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
     }
-    .theme-input::placeholder {
-      color: var(--text-dim) !important;
-      opacity: 0.9;
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.inline { width: auto; padding: 5px 10px; font-size: 12px; }
+    .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .chk input { width: auto; margin: 0; }
+    main {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      min-height: 0;
     }
-    select.theme-input option {
-      background-color: var(--bg-panel);
-      color: var(--text-main);
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
     }
-    input[type="checkbox"]:not(.theme-toggle) {
-      background-color: var(--bg-input);
-      border-color: var(--border-subtle);
-      color: var(--accent);
+    .card .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .card .val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .canvas-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
     }
-    .theme-input:focus {
-      outline: none;
-      border-color: var(--accent) !important;
-      box-shadow: 0 0 0 2px var(--accent-soft);
+    #mapCanvas { width: 100%; height: 320px; display: block; cursor: crosshair; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: var(--accent-soft); }
+    tbody tr.active { background: var(--accent-soft); font-weight: 600; }
+    .badge-ok { color: var(--ok); font-weight: 600; }
+    .badge-bad { color: var(--bad); font-weight: 600; }
+    .row-actions { display: flex; gap: 8px; align-items: center; }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
     }
-
-    .text-main { color: var(--text-main); }
-    .text-muted { color: var(--text-muted); }
-    .text-dim { color: var(--text-dim); }
-    .border-theme { border-color: var(--border-subtle); }
-    .border-soft { border-color: var(--border-soft); }
-
-    .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-    .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(127, 136, 158, 0.28); border-radius: 4px; }
-    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(127, 136, 158, 0.48); }
-
-    input[type="range"].aero-slider {
-      -webkit-appearance: none;
-      appearance: none;
-      height: 4px;
-      background: var(--border-subtle);
-      border-radius: 2px;
-      outline: none;
-    }
-    input[type="range"].aero-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 13px;
-      height: 13px;
-      border-radius: 9999px;
-      background: var(--bg-panel);
-      border: 2px solid var(--accent);
-      cursor: pointer;
-    }
-
-    select { background-image: none; }
-    .material-symbols-outlined {
-      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
-      line-height: 1;
-    }
-    .theme-toggle-track {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-subtle);
-      transition: background-color 0.15s ease, border-color 0.15s ease;
-    }
-    .theme-toggle:checked + .theme-toggle-track {
-      background: var(--accent);
-      border-color: var(--accent);
-    }
-    .theme-toggle:checked + .theme-toggle-track::after {
-      transform: translateX(16px);
-    }
-    .theme-toggle-track::after {
-      content: '';
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 14px;
-      height: 14px;
-      border-radius: 9999px;
-      background: #ffffff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-      transition: transform 0.15s ease;
-    }
-
-    canvas { display: block; }
   </style>
 </head>
-<body class="text-[13px] antialiased h-screen w-screen overflow-hidden flex flex-col select-none">
-
-  <!-- TOP COMMAND HEADER (54px) -->
-  <header class="h-[54px] shrink-0 surface-panel border-b flex items-center justify-between gap-4 px-4 z-30">
-    <!-- Left: Brand + Top-Level Workspace Mode Switch -->
-    <div class="flex items-center gap-3.5 min-w-0">
-      <div class="flex items-center gap-2 shrink-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-text);">
-          <span class="material-symbols-outlined text-[18px]">alt_route</span>
-        </div>
-        <div class="leading-tight">
-          <div class="font-display font-semibold text-[15px] tracking-tight text-main whitespace-nowrap">AeroRoute Studio</div>
-          <div id="appVersionSub" class="font-mono text-[10px] text-dim whitespace-nowrap">City &amp; Logistics Workbench</div>
-        </div>
-      </div>
-
-      <div class="h-5 w-px border-l border-theme shrink-0"></div>
-
-      <!-- Workspace Mode Switch: Dispatch vs City Builder vs Sim Labs -->
-      <div class="flex items-center p-0.5 rounded-lg border border-theme shrink-0" style="background: var(--bg-input);">
-        <button id="btnWorkspaceDispatch" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-all" style="background: var(--bg-elevated); color: var(--accent-text);">
-          <span class="material-symbols-outlined text-[15px]">route</span>
-          <span>Dispatch</span>
-        </button>
-        <button id="btnWorkspaceBuilder" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-all">
-          <span class="material-symbols-outlined text-[15px]">map</span>
-          <span>City Builder</span>
-        </button>
-        <button id="btnWorkspaceLabs" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-all">
-          <span class="material-symbols-outlined text-[15px]">science</span>
-          <span>Sim Labs</span>
-        </button>
-      </div>
+<body>
+  <header>
+    <div>
+      <h1>AeroRoute Studio</h1>
+      <small id="scenarioSubtitle">Loading scenarios...</small>
     </div>
-
-    <!-- Center: Contextual Controls (Dispatch Scenario + Mode OR Builder Quick Actions) -->
-    <div id="headerCenterDispatch" class="flex items-center gap-2.5 min-w-0">
-      <select id="scenarioSelect" aria-label="Scenario" class="theme-input px-3 py-1.5 text-xs font-medium max-w-[260px] truncate cursor-pointer"></select>
-      <div class="hidden md:flex items-center p-0.5 rounded-lg border border-theme text-[11px] font-medium shrink-0" style="background: var(--bg-input);">
-        <button id="btnModeP2P" type="button" class="px-2.5 py-1 rounded-md whitespace-nowrap transition-colors">Corridor (A*)</button>
-        <button id="btnModeTour" type="button" class="px-2.5 py-1 rounded-md whitespace-nowrap transition-colors">Multi-Stop Tour</button>
-      </div>
-    </div>
-
-    <div id="headerCenterBuilder" class="hidden flex items-center gap-2 min-w-0">
-      <span class="px-2.5 py-1 rounded-md font-mono text-[11px] border border-theme text-muted truncate max-w-[230px]" id="builderHeaderCityName" style="background: var(--bg-input);">Untitled City</span>
-      <button id="btnBuilderNewBlank" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-theme text-xs font-medium text-muted hover:text-main surface-elevated whitespace-nowrap transition-colors">
-        <span class="material-symbols-outlined text-[14px]">add</span>
-        <span>New Blank City</span>
-      </button>
-      <button id="btnBuilderCloneCurrent" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-theme text-xs font-medium text-muted hover:text-main surface-elevated whitespace-nowrap transition-colors">
-        <span class="material-symbols-outlined text-[14px]">content_copy</span>
-        <span>Edit Current City</span>
-      </button>
-    </div>
-
-    <!-- Right: View / Undo / Theme / Share / Actions -->
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button id="btnUndoAction" type="button" title="Undo (Ctrl+Z)" class="p-1.5 rounded-md border border-theme surface-elevated text-muted hover:text-main transition-colors">
-        <span class="material-symbols-outlined text-[15px]">undo</span>
-      </button>
-      <button id="btnRedoAction" type="button" title="Redo (Ctrl+Shift+Z)" class="p-1.5 rounded-md border border-theme surface-elevated text-muted hover:text-main transition-colors">
-        <span class="material-symbols-outlined text-[15px]">redo</span>
-      </button>
-      <button id="btnMapViewToggle" type="button" title="Toggle Schematic Canvas / MapLibre Real Map" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-        <span class="material-symbols-outlined text-[15px]">public</span>
-        <span id="mapViewLabel">Real Map</span>
-      </button>
-      <!-- Day / Night View Toggle -->
-      <button id="btnThemeToggle" type="button" title="Toggle Day / Night View" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-        <span id="themeIcon" class="material-symbols-outlined text-[15px]" style="color: var(--amber);">light_mode</span>
-        <span id="themeLabel">Day</span>
-      </button>
-      <button id="btnShareUrl" type="button" title="Copy Shareable Scenario URL" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-        <span class="material-symbols-outlined text-[14px]">share</span>
-        <span id="shareUrlLabel" class="hidden xl:inline">Share</span>
-      </button>
-      <button id="btnShortcutsModal" type="button" title="Keyboard Shortcuts (?)" class="px-2 py-1.5 rounded-md border border-theme surface-elevated font-mono text-[11px] font-semibold text-muted hover:text-main transition-colors">?</button>
-
-      <!-- Dispatch Header Actions -->
-      <div id="headerActionsDispatch" class="flex items-center gap-1.5">
-        <button id="btnRunSolve" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold text-white whitespace-nowrap transition-opacity hover:opacity-90" style="background: var(--accent);">
-          <span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
-          <span id="btnRunSolveLabel">Solve</span>
-        </button>
-        <button id="btnResetScenario" type="button" title="Reset scenario &amp; obstacles" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-          <span class="material-symbols-outlined text-[14px]">restart_alt</span>
-          <span class="hidden sm:inline">Reset</span>
-        </button>
-        <div class="relative">
-          <button id="btnExportMenu" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-            <span class="material-symbols-outlined text-[14px]">download</span>
-            <span class="hidden sm:inline">Export</span>
-            <span class="material-symbols-outlined text-[14px]">expand_more</span>
-          </button>
-          <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-40 rounded-lg surface-glass p-1 z-40">
-            <button id="btnExportCSV" type="button" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-main hover:opacity-85 text-left" style="background: transparent;">
-              <span class="material-symbols-outlined text-[15px] text-dim">table_view</span>
-              <span>Schedule CSV</span>
-            </button>
-            <button id="btnExportJSON" type="button" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-main hover:opacity-85 text-left" style="background: transparent;">
-              <span class="material-symbols-outlined text-[15px] text-dim">data_object</span>
-              <span>Analysis JSON</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Builder Header Actions -->
-      <div id="headerActionsBuilder" class="hidden flex items-center gap-1.5">
-        <button id="btnBuilderExportJSON" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-theme surface-elevated text-xs font-medium text-muted hover:text-main whitespace-nowrap transition-colors">
-          <span class="material-symbols-outlined text-[14px]">download</span>
-          <span>JSON</span>
-        </button>
-        <button id="btnBuilderSaveLaunch" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white whitespace-nowrap transition-opacity hover:opacity-90" style="background: var(--emerald);">
-          <span class="material-symbols-outlined text-[15px]">rocket_launch</span>
-          <span>Save &amp; Dispatch</span>
-        </button>
-      </div>
+    <div class="row-actions">
+      <button id="btnTheme" class="inline" type="button">Theme</button>
+      <button id="btnExportCsv" class="inline" type="button">Export CSV</button>
     </div>
   </header>
 
-  <!-- MAIN WORKBENCH BODY -->
-  <div class="flex-1 flex min-h-0 overflow-hidden">
-
-    <!-- ========================================================= -->
-    <!-- SIDEBAR A: ROUTE DISPATCH (Progressive Disclosure, 300px) -->
-    <!-- ========================================================= -->
-    <aside id="dispatchSidebar" class="w-[300px] shrink-0 surface-panel border-r flex flex-col min-h-0 transition-all">
-      <div class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
-        <!-- 1. Route Priority Segmented Pills -->
-        <section class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-[10px] uppercase tracking-wider text-dim">Route Priority</span>
-            <span class="font-mono text-[9px] uppercase tracking-wider" style="color: var(--accent-text);">Optimizer</span>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-lg border border-theme" style="background: var(--bg-input);">
-            <button type="button" class="preset-w px-2.5 py-1.5 rounded-md text-xs font-semibold text-left transition-all" data-priority="balanced" style="background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent-text);">Balanced</button>
-            <button type="button" class="preset-w px-2.5 py-1.5 rounded-md border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-priority="time">Time First</button>
-            <button type="button" class="preset-w px-2.5 py-1.5 rounded-md border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-priority="money">Money First</button>
-            <button type="button" class="preset-w px-2.5 py-1.5 rounded-md border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-priority="risk">Safety First</button>
-          </div>
-        </section>
-
-        <!-- 2. Hubs & Corridors -->
-        <section class="space-y-2">
-          <span class="font-mono text-[10px] uppercase tracking-wider text-dim">Hubs &amp; Corridors</span>
-          <div class="space-y-2">
-            <div class="p-2.5 rounded-lg surface-alt border border-theme">
-              <label for="originSelect" class="block font-mono text-[9px] uppercase tracking-wider mb-1" style="color: var(--emerald);">Origin Hub</label>
-              <select id="originSelect" class="theme-input w-full px-2 py-1 font-mono text-[11px] cursor-pointer truncate"></select>
-            </div>
-            <div class="p-2.5 rounded-lg surface-alt border border-theme">
-              <label for="destSelect" class="block font-mono text-[9px] uppercase tracking-wider mb-1" style="color: var(--violet);">Destination Hub</label>
-              <select id="destSelect" class="theme-input w-full px-2 py-1 font-mono text-[11px] cursor-pointer truncate"></select>
-            </div>
-          </div>
-        </section>
-
-        <!-- 3. Quick Obstacle Brush -->
-        <button id="btnSidebarObstacleToggle" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-main transition-all">
-          <span class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-[16px]" style="color: var(--amber);">construction</span>
-            <span>Obstacle Mode</span>
-            <span id="obstacleCountBadge" class="px-1.5 py-0.2 rounded-full font-mono text-[10px]" style="background: var(--danger-soft); color: var(--danger);">0</span>
-          </span>
-          <span id="sidebarObstacleState" class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold surface-elevated text-dim">OFF</span>
-        </button>
-
-        <!-- 4. Progressive Disclosure Accordions (Collapsed by default) -->
-        <div class="space-y-2 pt-1 border-t border-soft">
-          <details class="rounded-lg surface-alt border border-theme overflow-hidden group">
-            <summary class="px-3 py-2 flex items-center justify-between cursor-pointer text-xs font-medium text-main select-none list-none">
-              <span class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[15px] text-dim">tune</span>
-                <span>Objective Weights &amp; Info</span>
-              </span>
-              <span class="material-symbols-outlined text-[16px] text-dim group-open:rotate-180 transition-transform">expand_more</span>
-            </summary>
-            <div class="px-3 pb-3 pt-2 border-t border-soft space-y-3">
-              <select id="prioritySelect" class="theme-input w-full px-2.5 py-1.5 text-xs font-medium cursor-pointer">
-                <option value="balanced">Balanced (Cost · Time · Risk)</option>
-                <option value="money">Minimize Cost / Tolls ($)</option>
-                <option value="time">Fastest ETA / Emergency (hr)</option>
-                <option value="risk">Minimum Risk / Safest Corridor</option>
-                <option value="efficiency">Fuel &amp; Time Efficiency</option>
-                <option value="custom">Custom Slider Weights</option>
-              </select>
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-[11px] text-muted">Cost / Tolls</span>
-                  <span id="lblWCost" class="font-mono text-[10px] font-semibold" style="color: var(--amber);">0.34</span>
-                </div>
-                <input id="wCost" type="range" min="0" max="1" step="0.01" value="0.34" class="aero-slider w-full" />
-              </div>
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-[11px] text-muted">Travel Time</span>
-                  <span id="lblWTime" class="font-mono text-[10px] font-semibold" style="color: var(--emerald);">0.33</span>
-                </div>
-                <input id="wTime" type="range" min="0" max="1" step="0.01" value="0.33" class="aero-slider w-full" />
-              </div>
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-[11px] text-muted">Risk Exposure</span>
-                  <span id="lblWRisk" class="font-mono text-[10px] font-semibold" style="color: var(--danger);">0.33</span>
-                </div>
-                <input id="wRisk" type="range" min="0" max="1" step="0.01" value="0.33" class="aero-slider w-full" />
-              </div>
-              <div id="scenarioDescription" class="text-[11px] text-dim leading-relaxed pt-1 border-t border-soft">Predefined city street network.</div>
-            </div>
-          </details>
-
-          <details class="rounded-lg surface-alt border border-theme overflow-hidden group">
-            <summary class="px-3 py-2 flex items-center justify-between cursor-pointer text-xs font-medium text-main select-none list-none">
-              <span class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[15px] text-dim">local_shipping</span>
-                <span>Constraints &amp; Fleet Rules</span>
-              </span>
-              <span class="material-symbols-outlined text-[16px] text-dim group-open:rotate-180 transition-transform">expand_more</span>
-            </summary>
-            <div class="px-3 pb-3 pt-2 border-t border-soft space-y-3">
-              <div class="grid grid-cols-2 gap-2 tabular-nums">
-                <div>
-                  <label for="inpSpeed" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Avg Speed</label>
-                  <input id="inpSpeed" type="number" step="1" min="0.5" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label for="inpStartTime" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Dispatch Hr</label>
-                  <input id="inpStartTime" type="number" step="0.5" min="0" max="23" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label for="inpCapacity" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Capacity</label>
-                  <input id="inpCapacity" type="number" step="5" min="1" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label for="inpBudget" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Max Budget</label>
-                  <input id="inpBudget" type="number" step="50" placeholder="—" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label for="inpMaxRisk" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Max Risk</label>
-                  <input id="inpMaxRisk" type="number" step="10" placeholder="—" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label for="inpMaxStops" class="block font-mono text-[9px] uppercase text-dim mb-0.5">Max Stops</label>
-                  <input id="inpMaxStops" type="number" step="1" min="1" placeholder="Auto" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label class="block font-mono text-[9px] uppercase text-dim mb-0.5">Vehicles</label>
-                  <input id="inpNumVehicles" type="number" min="1" max="6" value="1" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label class="block font-mono text-[9px] uppercase text-dim mb-0.5">Left-Turn Pen</label>
-                  <input id="inpLeftTurnPenalty" type="number" min="0" step="0.5" value="0" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label class="block font-mono text-[9px] uppercase text-dim mb-0.5">Max Shift (h)</label>
-                  <input id="inpShiftHours" type="number" min="1" step="0.5" placeholder="None" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-                <div>
-                  <label class="block font-mono text-[9px] uppercase text-dim mb-0.5">Break After (h)</label>
-                  <input id="inpBreakAfter" type="number" min="0.5" step="0.5" placeholder="None" class="theme-input w-full px-2 py-1 font-mono text-[11px]" />
-                </div>
-              </div>
-              <div class="space-y-1.5 pt-1 border-t border-soft text-[11px]">
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Enforce time windows</span><input id="chkTimeWindows" type="checkbox" checked class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Enforce vehicle capacity</span><input id="chkCapacity" type="checkbox" checked class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Time-dependent rush curve</span><input id="chkTimeDependent" type="checkbox" class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Ban U-turns at junctions</span><input id="chkProhibitUTurns" type="checkbox" class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Balance fleet workload</span><input id="chkBalanceLoads" type="checkbox" class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-                <label class="flex items-center justify-between cursor-pointer"><span class="text-muted">Include ALT / CH / NAMOA*</span><input id="chkTier3Solvers" type="checkbox" class="sr-only theme-toggle" /><div class="w-9 h-5 rounded-full relative theme-toggle-track"></div></label>
-              </div>
-            </div>
-          </details>
-
-          <details class="rounded-lg surface-alt border border-theme overflow-hidden group">
-            <summary class="px-3 py-2 flex items-center justify-between cursor-pointer text-xs font-medium text-main select-none list-none">
-              <span class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[15px] text-dim">warning</span>
-                <span>Incident Presets &amp; Blocks</span>
-              </span>
-              <span class="material-symbols-outlined text-[16px] text-dim group-open:rotate-180 transition-transform">expand_more</span>
-            </summary>
-            <div class="px-3 pb-3 pt-2 border-t border-soft space-y-2.5">
-              <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" class="obs-type-btn px-2 py-1 rounded font-mono text-[10px] font-semibold text-left" data-obs="Roadblock" style="background: var(--danger-soft); border: 1px solid var(--danger); color: var(--danger);">Roadblock</button>
-                <button type="button" class="obs-type-btn px-2 py-1 rounded font-mono text-[10px] border border-theme surface-alt text-muted text-left" data-obs="Accident">Accident</button>
-                <button type="button" class="obs-type-btn px-2 py-1 rounded font-mono text-[10px] border border-theme surface-alt text-muted text-left" data-obs="Construction">Construction</button>
-                <button type="button" class="obs-type-btn px-2 py-1 rounded font-mono text-[10px] border border-theme surface-alt text-muted text-left" data-obs="Flooding">Flooding</button>
-              </div>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" id="btnPresetBridge" class="px-2 py-1 rounded border border-theme surface-alt text-[11px] text-muted hover:text-main text-left">Bridge Closure</button>
-                <button type="button" id="btnPresetAccident" class="px-2 py-1 rounded border border-theme surface-alt text-[11px] text-muted hover:text-main text-left">Downtown Crash</button>
-              </div>
-              <div class="flex items-center justify-between pt-1 border-t border-soft">
-                <span class="font-mono text-[10px] uppercase text-dim">Active Roadblocks</span>
-                <button id="btnClearBlocked" type="button" class="font-mono text-[10px] hover:underline" style="color: var(--accent-text);">Clear All</button>
-              </div>
-              <div id="blockedList" class="flex flex-wrap gap-1.5 font-mono text-[10px] text-dim">No active obstacles.</div>
-            </div>
-          </details>
-        </div>
-
-        <div id="violationsPanel" class="hidden rounded-lg p-3 space-y-1" style="background: var(--danger-soft); border: 1px solid var(--danger);">
-          <div class="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider" style="color: var(--danger);">
-            <span class="material-symbols-outlined text-[14px]">warning</span>
-            <span>Constraint Violations</span>
-          </div>
-          <ul id="violationsList" class="text-[11px] space-y-0.5 list-disc pl-4 text-main"></ul>
-        </div>
+  <div class="layout">
+    <aside>
+      <div>
+        <label for="scenarioSelect">Scenario</label>
+        <select id="scenarioSelect"></select>
       </div>
-
-      <!-- Dispatch Footer -->
-      <div class="px-4 py-2.5 border-t border-soft surface-alt flex items-center justify-between gap-2 shrink-0">
-        <div class="min-w-0">
-          <div id="kpiAlgo" class="font-mono text-[11px] font-semibold text-main truncate">—</div>
-          <div class="font-mono text-[10px] text-dim tabular-nums flex items-center gap-1.5">
-            <span id="hudNodeCount">0 nodes</span>
-            <span id="hudRuntime" class="hidden"></span>
-          </div>
-        </div>
-        <button id="btnApplySolveSidebar" type="button" class="shrink-0 px-3 py-1.5 rounded-md text-xs font-semibold text-white transition-opacity hover:opacity-90" style="background: var(--accent);">
-          Re-Route
-        </button>
+      <div>
+        <label for="modeSelect">Mode</label>
+        <select id="modeSelect">
+          <option value="point_to_point">Point-to-Point Path</option>
+          <option value="tour">Full Tour (TSP / VRP)</option>
+        </select>
       </div>
+      <div>
+        <label for="originSelect">Origin</label>
+        <select id="originSelect"></select>
+      </div>
+      <div id="destGroup">
+        <label for="destSelect">Destination</label>
+        <select id="destSelect"></select>
+      </div>
+      <div>
+        <label for="prioritySelect">Priority</label>
+        <select id="prioritySelect"></select>
+      </div>
+      <label class="chk"><input id="chkTW" type="checkbox" checked /> Enforce Time Windows</label>
+      <label class="chk"><input id="chkCap" type="checkbox" checked /> Enforce Vehicle Capacity</label>
+
+      <button id="btnRun" class="primary" type="button">Run Comparison</button>
+      <button id="btnResetBlocked" type="button">Reset Blocked Roads (<span id="blockedCount">0</span>)</button>
+      <p id="statusNote" class="hint"></p>
     </aside>
 
-    <!-- ========================================================= -->
-    <!-- SIDEBAR C: SIMULATION & RESEARCH LABS (Dedicated 340px)   -->
-    <!-- ========================================================= -->
-    <aside id="labsSidebar" class="hidden w-[340px] shrink-0 surface-panel border-r flex flex-col min-h-0">
-      <div class="px-4 py-3 border-b border-soft flex items-center justify-between shrink-0">
-        <div>
-          <h2 class="font-display text-[14px] font-semibold text-main leading-tight">Simulation &amp; Research Labs</h2>
-          <p class="font-mono text-[10px] uppercase tracking-wider text-dim">Tier 2–4 Stress Tests &amp; Maps</p>
-        </div>
-        <button id="labBtnClearOverlays" type="button" class="px-2 py-1 rounded text-[10px] font-mono border border-theme text-dim hover:text-main">Clear Map</button>
+    <main>
+      <div class="kpis">
+        <div class="card"><div class="lbl">Best Solver</div><div id="kpiAlgo" class="val">—</div></div>
+        <div class="card"><div class="lbl">Distance</div><div id="kpiDist" class="val">—</div></div>
+        <div class="card"><div class="lbl">Time</div><div id="kpiTime" class="val">—</div></div>
+        <div class="card"><div class="lbl">Cost / Risk</div><div id="kpiCostRisk" class="val">—</div></div>
       </div>
 
-      <div class="p-3 border-b border-soft grid grid-cols-2 gap-1.5 shrink-0">
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-semibold border text-left" data-lab="labDynamic" style="background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text);">Dynamic Timeline</button>
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-theme surface-alt text-muted text-left" data-lab="labBpr">Congestion (BPR)</button>
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-theme surface-alt text-muted text-left" data-lab="labRel">Reliability (CVaR)</button>
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-theme surface-alt text-muted text-left" data-lab="labCov">Hospital Coverage</button>
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-theme surface-alt text-muted text-left" data-lab="labScale">Scaling &amp; K-Paths</button>
-        <button type="button" class="lab-sub-btn px-2.5 py-1.5 rounded-md text-[11px] font-medium border border-theme surface-alt text-muted text-left" data-lab="labOsm">Free OSM Real Map</button>
+      <div class="canvas-wrap">
+        <canvas id="mapCanvas"></canvas>
+        <div class="hint">Click any road segment on the map to block or unblock it and trigger live rerouting.</div>
       </div>
 
-      <div class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-3 text-xs">
-        <div id="labDynamic" class="lab-pane space-y-3">
-          <div class="space-y-2">
-            <label class="block font-mono text-[10px] uppercase text-dim">Target Road Segment</label>
-            <div class="flex gap-1.5">
-              <select id="labDynEdge" class="theme-input flex-1 px-2 py-1.5 text-xs"><option value="">Auto: Incident on Active Leg 2</option></select>
-              <button id="labBtnRefreshEdges" type="button" class="px-2 py-1 rounded border border-theme surface-elevated text-[10px] font-mono">Sync</button>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <select id="labDynKind" class="theme-input px-2 py-1.5 text-xs"><option value="block">Road Closure</option><option value="slowdown">Traffic Surge (2.8×)</option></select>
-              <input id="labDynTrigger" type="number" step="0.1" value="8.3" title="Trigger Hour" class="theme-input px-2 py-1.5 font-mono text-xs" />
-            </div>
-            <button id="labBtnRunDyn" type="button" class="w-full py-2 rounded-md text-xs font-semibold text-white" style="background: var(--accent);">Simulate Event &amp; Replan</button>
-          </div>
-          <input id="labDynSlider" type="range" min="0" max="1" value="0" class="hidden aero-slider w-full" />
-          <div id="labDynFrameInfo" class="flex flex-col gap-1 text-[11px] font-mono text-muted p-2.5 rounded-lg surface-alt border border-soft"></div>
-          <div id="labDynSummary" class="text-[11px] text-muted leading-relaxed">Inject a mid-route closure or slowdown and scrub through time-stepped event replanning on the map.</div>
-        </div>
-
-        <div id="labBpr" class="lab-pane hidden space-y-3">
-          <div class="space-y-2">
-            <label class="block font-mono text-[10px] uppercase text-dim">Fleet Demand (Vehicles)</label>
-            <input id="labBprVehicles" type="number" min="5" max="200" value="35" class="theme-input w-full px-2.5 py-1.5 font-mono text-xs" />
-            <label class="inline-flex items-center gap-2 text-xs text-muted cursor-pointer"><input id="labBprCloseBridge" type="checkbox" class="rounded" /><span>Close main bridge (simulate detour jam)</span></label>
-            <button id="labBtnRunBpr" type="button" class="w-full py-2 rounded-md text-xs font-semibold text-white" style="background: var(--amber);">Compare Selfish vs System-Optimal</button>
-          </div>
-          <div id="labBprOut" class="text-[11px] text-muted leading-relaxed">Models BPR delay scaling and compares Selfish User Equilibrium against System-Optimal dispatch.</div>
-        </div>
-
-        <div id="labRel" class="lab-pane hidden space-y-3">
-          <div class="space-y-2">
-            <label class="block font-mono text-[10px] uppercase text-dim">Arrival Deadline SLA (min)</label>
-            <input id="labRelSla" type="number" min="2" max="120" value="12" class="theme-input w-full px-2.5 py-1.5 font-mono text-xs" />
-            <button id="labBtnRunRel" type="button" class="w-full py-2 rounded-md text-xs font-semibold text-white" style="background: var(--violet);">Run 400 Monte Carlo Trials</button>
-          </div>
-          <div id="labRelOut" class="text-[11px] text-muted leading-relaxed">Evaluates Mean, P95, CVaR-95 tail risk, and SLA on-time probability across alternative paths.</div>
-        </div>
-
-        <div id="labCov" class="lab-pane hidden space-y-3">
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block font-mono text-[10px] uppercase text-dim mb-1">SLA (min)</label>
-              <input id="labCovSla" type="number" min="2" max="60" value="8" class="theme-input w-full px-2 py-1.5 font-mono text-xs" />
-            </div>
-            <div>
-              <label class="block font-mono text-[10px] uppercase text-dim mb-1">+EMS Sites</label>
-              <input id="labCovK" type="number" min="1" max="4" value="2" class="theme-input w-full px-2 py-1.5 font-mono text-xs" />
-            </div>
-          </div>
-          <button id="labBtnRunCov" type="button" class="w-full py-2 rounded-md text-xs font-semibold text-white" style="background: var(--emerald);">Analyze Isochrones &amp; Station Siting</button>
-          <div id="labCovOut" class="text-[11px] text-muted leading-relaxed">Highlights districts exceeding response SLA on canvas and computes optimal new ambulance placements.</div>
-        </div>
-
-        <div id="labScale" class="lab-pane hidden space-y-2.5">
-          <button id="labBtnRunKPaths" type="button" class="w-full py-1.5 rounded-md text-xs font-semibold text-white" style="background: var(--accent);">Compute Yen's Route A / B / C</button>
-          <button id="labBtnRunScaling" type="button" class="w-full py-1.5 rounded-md text-xs font-semibold border border-theme surface-elevated text-main">Scaling Curve (Dijkstra · A* · ALT · CH)</button>
-          <button id="labBtnRunStream" type="button" class="w-full py-1.5 rounded-md text-xs font-semibold border border-theme surface-elevated text-main">Stream Anytime SA Solver (SSE)</button>
-          <div id="labScaleOut" class="text-[11px] text-muted leading-relaxed pt-1">Benchmarks query runtime and node expansions across increasing network sizes.</div>
-        </div>
-
-        <div id="labOsm" class="lab-pane hidden space-y-3">
-          <div class="space-y-2">
-            <label class="block font-mono text-[10px] uppercase text-dim">City Street Preset (WGS84)</label>
-            <select id="labOsmPreset" class="theme-input w-full px-2.5 py-1.5 text-xs">
-              <option value="manhattan_midtown">Manhattan Midtown (WGS84)</option>
-              <option value="bengaluru_indiranagar">Bengaluru Indiranagar–MG Rd (WGS84)</option>
-            </select>
-            <input id="labOsmQuery" type="text" placeholder="Optional OSMnx place (e.g. SoHo, New York)" class="theme-input w-full px-2.5 py-1.5 text-xs" />
-            <button id="labBtnImportOsm" type="button" class="w-full py-2 rounded-md text-xs font-semibold text-white" style="background: var(--emerald);">Import &amp; Open Free Real Map</button>
-          </div>
-          <div id="labOsmOut" class="text-[11px] text-muted leading-relaxed">100% free OpenStreetMap / CARTO MapLibre GL tiles + WGS84 Haversine routing (no API key or billing required).</div>
-        </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>Bound</th>
+              <th>Distance</th>
+              <th>Time</th>
+              <th>Cost</th>
+              <th>Risk</th>
+              <th>Gap / Status</th>
+            </tr>
+          </thead>
+          <tbody id="compareTableBody"></tbody>
+        </table>
+        <p id="routeTrace" class="hint"></p>
       </div>
-    </aside>
-
-    <!-- ========================================================= -->
-    <!-- SIDEBAR B: CITY MAP BUILDER (Separate Studio Mode, 320px) -->
-    <!-- ========================================================= -->
-    <aside id="builderSidebar" class="hidden w-[320px] shrink-0 surface-panel border-r flex flex-col min-h-0">
-      <div class="px-4 py-3 border-b border-soft flex items-center justify-between shrink-0">
-        <div>
-          <h2 class="font-display text-[14px] font-semibold text-main leading-tight">City Map Builder</h2>
-          <p class="font-mono text-[10px] uppercase tracking-wider text-dim">Author Roads, Bridges &amp; Terrain</p>
-        </div>
-        <button id="btnBuilderUndo" type="button" title="Undo last action" class="px-2 py-1 rounded border border-theme surface-elevated font-mono text-[10px] text-muted hover:text-main">Undo</button>
-      </div>
-
-      <div class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
-        <!-- Map Metadata -->
-        <section class="space-y-2">
-          <div class="font-mono text-[10px] uppercase tracking-wider text-dim">City Profile</div>
-          <input id="bldCityName" type="text" placeholder="City Name" class="theme-input w-full px-2.5 py-1.5 text-xs font-medium" />
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block font-mono text-[10px] text-dim mb-0.5">Origin Hub</label>
-              <select id="bldOriginSelect" class="theme-input w-full px-2 py-1 font-mono text-[11px]"></select>
-            </div>
-            <div>
-              <label class="block font-mono text-[10px] text-dim mb-0.5">Destination</label>
-              <select id="bldDestSelect" class="theme-input w-full px-2 py-1 font-mono text-[11px]"></select>
-            </div>
-          </div>
-        </section>
-
-        <div class="border-t border-soft"></div>
-
-        <!-- Drawing & Placement Tools -->
-        <section class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-[10px] uppercase tracking-wider text-dim">Map Tools</span>
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
-              <input id="chkSnapGrid" type="checkbox" checked class="rounded" />
-              <span>Snap 0.5km</span>
-            </label>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-left transition-all" data-btool="select" style="background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent-text);">
-              <span class="material-symbols-outlined text-[16px]">near_me</span>
-              <span>Select / Move</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="node">
-              <span class="material-symbols-outlined text-[16px]">add_location_alt</span>
-              <span>Place Node</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="road">
-              <span class="material-symbols-outlined text-[16px]">add_road</span>
-              <span>Road / Bridge</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="river">
-              <span class="material-symbols-outlined text-[16px]">waves</span>
-              <span>Draw River</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="pond">
-              <span class="material-symbols-outlined text-[16px]">water</span>
-              <span>Pond / Lake</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="park">
-              <span class="material-symbols-outlined text-[16px]">park</span>
-              <span>Draw Park</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="district">
-              <span class="material-symbols-outlined text-[16px]">domain</span>
-              <span>City District</span>
-            </button>
-            <button type="button" class="bld-tool-btn flex items-center gap-2 px-2.5 py-2 rounded-lg border border-theme surface-alt text-xs font-medium text-muted hover:text-main text-left transition-all" data-btool="erase">
-              <span class="material-symbols-outlined text-[16px]" style="color: var(--danger);">delete</span>
-              <span>Eraser</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- Contextual Tool Options -->
-        <section id="bldToolOptions" class="p-3 rounded-lg surface-alt border border-soft space-y-2.5">
-          <!-- Node options -->
-          <div id="bldOptNode" class="hidden space-y-2">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-dim">New Node Preset</div>
-            <div class="grid grid-cols-2 gap-2">
-              <select id="bldNodeType" class="theme-input px-2 py-1 text-xs">
-                <option value="standard">Standard Jct</option>
-                <option value="hub">Logistics Hub</option>
-                <option value="priority">Priority Hub</option>
-                <option value="critical">Hospital / Critical</option>
-              </select>
-              <input id="bldNodeNamePrefix" type="text" value="Junction" placeholder="Name prefix" class="theme-input px-2 py-1 text-xs" />
-            </div>
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
-              <input id="bldNodeTransitOnly" type="checkbox" class="rounded" />
-              <span>Transit-only junction (bypass stop)</span>
-            </label>
-          </div>
-
-          <!-- Road / Bridge options -->
-          <div id="bldOptRoad" class="hidden space-y-2">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-dim">Road / Bridge Settings</div>
-            <input id="bldRoadName" type="text" value="City Avenue" placeholder="Street / Bridge Name" class="theme-input w-full px-2 py-1 text-xs" />
-            <div class="grid grid-cols-2 gap-2">
-              <select id="bldRoadType" class="theme-input px-2 py-1 text-xs">
-                <option value="arterial">Arterial Road</option>
-                <option value="local">Local Street</option>
-                <option value="highway">Expressway / Hwy</option>
-                <option value="bridge">River Bridge</option>
-                <option value="tunnel">Tunnel</option>
-              </select>
-              <input id="bldRoadSpeed" type="number" value="45" min="10" step="5" title="Speed limit (km/h)" class="theme-input px-2 py-1 font-mono text-xs" />
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block font-mono text-[9px] text-dim">Traffic (×)</label>
-                <input id="bldRoadTraffic" type="number" value="1.0" min="0.5" step="0.1" class="theme-input w-full px-2 py-1 font-mono text-xs" />
-              </div>
-              <div>
-                <label class="block font-mono text-[9px] text-dim">Toll / Cost (×)</label>
-                <input id="bldRoadToll" type="number" value="1.0" min="0.3" step="0.1" class="theme-input w-full px-2 py-1 font-mono text-xs" />
-              </div>
-            </div>
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
-              <input id="bldRoadOneWay" type="checkbox" class="rounded" />
-              <span>One-way street (Start → End)</span>
-            </label>
-            <p class="text-[11px] text-dim leading-snug">Click Start Node → optional bend points on map → End Node.</p>
-          </div>
-
-          <!-- River / Terrain options -->
-          <div id="bldOptTerrain" class="hidden space-y-2">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-dim">Terrain Feature Settings</div>
-            <input id="bldTerrainName" type="text" value="Metro River" class="theme-input w-full px-2 py-1 text-xs" />
-            <div id="bldRiverWidthRow" class="hidden space-y-1">
-              <div class="flex justify-between font-mono text-[10px] text-dim">
-                <span>River Width</span>
-                <span id="lblRiverWidth">1.1 km</span>
-              </div>
-              <input id="bldRiverWidth" type="range" min="0.4" max="2.6" step="0.1" value="1.1" class="aero-slider w-full" />
-              <button id="btnFinishRiver" type="button" class="w-full py-1.5 rounded-md text-xs font-semibold text-white" style="background: var(--accent);">Finish River Path</button>
-            </div>
-            <p id="bldTerrainHint" class="text-[11px] text-dim">Click &amp; drag on map to place.</p>
-          </div>
-
-          <!-- Selected Element Inspector -->
-          <div id="bldInspector" class="space-y-2">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-dim">Inspector</div>
-            <div id="bldInspectorBody" class="text-xs text-muted">Click any node, road, or terrain feature to edit its properties, or drag nodes to reshape roads.</div>
-          </div>
-        </section>
-      </div>
-
-      <div id="bldValidationBox" class="hidden mx-4 mb-2 rounded-lg px-2.5 py-1.5 text-[10px] font-mono leading-snug"></div>
-      <div class="px-4 py-2.5 border-t border-soft surface-alt flex items-center justify-between font-mono text-[10px] text-dim shrink-0">
-        <span id="bldStatsSummary">0 nodes · 0 roads · 0 terrain</span>
-        <button id="btnBuilderClearMap" type="button" class="hover:underline" style="color: var(--danger);">Clear All</button>
-      </div>
-    </aside>
-
-    <!-- ========================================================= -->
-    <!-- MAIN WORKSPACE CANVAS + BOTTOM ANALYTICS DRAWER           -->
-    <!-- ========================================================= -->
-    <main class="flex-1 flex flex-col min-w-0 min-h-0" style="background: var(--bg-app);">
-
-      <!-- INTERACTIVE SPATIAL CANVAS + MAPLIBRE REAL MAP -->
-      <div class="relative flex-1 min-h-0 overflow-hidden">
-        <canvas id="mapCanvas" class="w-full h-full cursor-crosshair"></canvas>
-        <div id="realMapWrapper" class="hidden absolute inset-0 z-0">
-          <div id="realMapContainer" class="w-full h-full"></div>
-          <div id="realMapFallback" class="hidden absolute inset-0 flex items-center justify-center surface-panel text-xs text-muted p-6">MapLibre GL JS failed to load (offline). Switch back to Schematic view.</div>
-        </div>
-
-        <!-- Floating Top-Left: Sidebar Toggle + Compact Map Tool Bar -->
-        <div class="absolute top-3 left-3 flex flex-col items-start gap-2 z-10">
-          <div class="flex items-center gap-1.5">
-            <button id="btnToggleSidebar" type="button" title="Collapse / Expand Sidebar" class="surface-glass rounded-lg p-1.5 text-muted hover:text-main transition-colors">
-              <span id="sidebarToggleIcon" class="material-symbols-outlined text-[17px]">left_panel_close</span>
-            </button>
-
-            <div id="dispatchMapTools" class="surface-glass rounded-lg p-1 flex items-center gap-1">
-              <button type="button" class="tool-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors" data-tool="select" style="background: var(--bg-elevated); color: var(--accent-text);">
-                <span class="material-symbols-outlined text-[15px]">pan_tool</span>
-                <span>Move / Pan</span>
-              </button>
-              <button type="button" class="tool-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-muted hover:text-main transition-colors" data-tool="block" title="Click any road to place or remove an obstacle">
-                <span class="material-symbols-outlined text-[15px]">construction</span>
-                <span>Obstacle Mode</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Obstacle Type Quick Pill Bar (when Obstacle Mode is ON in Dispatch) -->
-          <div id="obstacleModeBar" class="hidden surface-glass rounded-lg px-2.5 py-1.5 flex items-center gap-1.5" style="border-color: var(--amber);">
-            <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--amber);"></span>
-            <span class="font-mono text-[10px] font-semibold uppercase mr-1" style="color: var(--amber);">Click road to place:</span>
-            <button type="button" class="obs-type-btn px-2 py-0.5 rounded font-mono text-[10px] font-semibold" data-obs="Roadblock" style="background: var(--danger-soft); border: 1px solid var(--danger); color: var(--danger);">Roadblock</button>
-            <button type="button" class="obs-type-btn px-2 py-0.5 rounded font-mono text-[10px] border border-theme surface-alt text-muted" data-obs="Accident">Accident</button>
-            <button type="button" class="obs-type-btn px-2 py-0.5 rounded font-mono text-[10px] border border-theme surface-alt text-muted" data-obs="Construction">Construction</button>
-            <button type="button" class="obs-type-btn px-2 py-0.5 rounded font-mono text-[10px] border border-theme surface-alt text-muted" data-obs="Flooding">Flooding</button>
-          </div>
-        </div>
-
-        <!-- Floating Top-Center: Clean KPI Telemetry Bar (Dispatch Mode only) -->
-        <div id="floatingKpiBar" class="hidden lg:flex absolute top-3 left-1/2 -translate-x-1/2 surface-glass rounded-lg px-3.5 py-1.5 items-center gap-3 tabular-nums z-10">
-          <div class="flex items-baseline gap-1.5 whitespace-nowrap">
-            <span class="font-mono text-[10px] uppercase text-dim">Dist</span>
-            <span id="kpiDistance" class="font-mono text-xs font-semibold text-main">—</span>
-          </div>
-          <div class="h-3.5 w-px border-l border-theme"></div>
-          <div class="flex items-baseline gap-1.5 whitespace-nowrap">
-            <span class="font-mono text-[10px] uppercase text-dim">Time</span>
-            <span id="kpiTime" class="font-mono text-xs font-semibold" style="color: var(--emerald);">—</span>
-          </div>
-          <div class="h-3.5 w-px border-l border-theme"></div>
-          <div class="flex items-baseline gap-1.5 whitespace-nowrap">
-            <span class="font-mono text-[10px] uppercase text-dim">Cost</span>
-            <span id="kpiCost" class="font-mono text-xs font-semibold" style="color: var(--amber);">—</span>
-          </div>
-          <div class="h-3.5 w-px border-l border-theme"></div>
-          <div class="flex items-baseline gap-1.5 whitespace-nowrap">
-            <span class="font-mono text-[10px] uppercase text-dim">Risk</span>
-            <span id="kpiRisk" class="font-mono text-xs font-semibold" style="color: var(--danger);">—</span>
-          </div>
-          <div class="h-3.5 w-px border-l border-theme"></div>
-          <span id="kpiStatus" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-[10px] font-semibold surface-elevated text-muted whitespace-nowrap">READY</span>
-        </div>
-
-        <!-- Floating Route Insight / Departure Advisor / Before-After Obstacle Diff Banner -->
-        <div id="insightBanner" class="hidden absolute top-14 left-1/2 -translate-x-1/2 surface-glass rounded-lg px-3 py-1.5 flex items-center gap-2.5 text-[11px] max-w-[680px] z-10 shadow-sm">
-          <span class="material-symbols-outlined text-[15px] shrink-0" style="color: var(--accent-text);">neurology</span>
-          <div class="flex flex-col min-w-0">
-            <span id="insightExplain" class="text-main truncate"></span>
-            <div class="flex items-center gap-3 font-mono text-[10px]">
-              <span id="insightDeparture" class="hidden" style="color: var(--emerald);"></span>
-              <span id="insightDiff" class="hidden" style="color: var(--amber);"></span>
-            </div>
-          </div>
-          <button id="btnClearDiff" type="button" title="Clear before/after diff overlay" class="hidden ml-1 font-mono text-[11px] text-dim hover:text-main">×</button>
-        </div>
-
-        <!-- Floating Top-Right: Compact Layers Popover + Playback -->
-        <div class="absolute top-3 right-3 surface-glass rounded-lg p-1 flex items-center gap-1 z-20">
-          <input id="chkTraffic" type="checkbox" checked class="hidden" />
-          <input id="chkHeatmap" type="checkbox" class="hidden" />
-          <input id="chkMST" type="checkbox" class="hidden" />
-          <input id="chkLabels" type="checkbox" checked class="hidden" />
-
-          <div class="relative">
-            <button id="btnLayersMenu" type="button" title="Toggle Map Overlays" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-muted hover:text-main transition-colors">
-              <span class="material-symbols-outlined text-[15px]">layers</span>
-              <span>Layers</span>
-            </button>
-            <div id="layersPopover" class="hidden absolute right-0 mt-2 w-44 rounded-lg surface-glass p-2 space-y-1.5 z-40">
-              <div class="font-mono text-[9px] uppercase tracking-wider text-dim px-1">Overlay Layers</div>
-              <button id="pillTraffic" type="button" class="w-full text-left px-2.5 py-1 rounded font-mono text-[11px] transition-all">Traffic Flow</button>
-              <button id="pillHeatmap" type="button" class="w-full text-left px-2.5 py-1 rounded font-mono text-[11px] transition-all">Risk Heatmap</button>
-              <button id="pillMST" type="button" class="w-full text-left px-2.5 py-1 rounded font-mono text-[11px] transition-all">Prim's MST</button>
-              <button id="pillLabels" type="button" class="w-full text-left px-2.5 py-1 rounded font-mono text-[11px] transition-all">Node Labels</button>
-            </div>
-          </div>
-
-          <div id="playBtnWrap" class="flex items-center gap-1 pl-1 border-l border-theme">
-            <button id="btnAnimate" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-white transition-opacity hover:opacity-90" style="background: var(--emerald);">
-              <span id="animateIcon" class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
-              <span id="animateText">Play</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Floating Bottom-Left: Slim Telemetry Chip -->
-        <div class="absolute bottom-3 left-3 surface-glass rounded-lg px-2.5 py-1 flex items-center gap-2 font-mono text-[10px] text-muted tabular-nums z-10">
-          <span id="hudToolBadge" class="font-semibold uppercase" style="color: var(--accent-text);">TOOL: PAN</span>
-          <span class="text-dim">|</span>
-          <span id="hudToolHint" class="hidden lg:inline truncate max-w-[260px]">Drag nodes · Scroll zoom · Pan</span>
-          <span class="hidden lg:inline text-dim">|</span>
-          <span id="hudCoords" class="text-main">X 0.00 · Y 0.00</span>
-          <span id="hudPlaybackSep" class="hidden text-dim">|</span>
-          <span id="hudPlayback" class="hidden font-semibold" style="color: var(--emerald);"></span>
-        </div>
-
-        <!-- Floating Bottom-Right: Minimal Zoom Group -->
-        <div class="absolute bottom-3 right-3 flex items-center gap-2 z-10">
-          <div class="surface-glass rounded-lg p-0.5 flex items-center font-mono text-[11px]">
-            <button id="btnZoomOut" type="button" class="px-2.5 py-1 text-muted hover:text-main rounded">-</button>
-            <button id="btnFitView" type="button" class="px-2.5 py-1 text-main border-x border-soft rounded">Fit</button>
-            <button id="btnZoomIn" type="button" class="px-2.5 py-1 text-muted hover:text-main rounded">+</button>
-          </div>
-        </div>
-
-        <!-- Hover Tooltip -->
-        <div id="canvasTooltip" class="hidden pointer-events-none absolute z-30 surface-glass rounded-lg px-3 py-2 text-[11px] max-w-[240px]"></div>
-      </div>
-
-      <!-- Resize Handle (Dispatch Mode) -->
-      <div id="dockResizeHandle" class="h-1 shrink-0 border-t border-theme cursor-ns-resize transition-colors" style="background: var(--bg-panel);"></div>
-
-      <!-- BOTTOM ANALYTICS DRAWER (Dispatch Mode only, collapsible) -->
-      <section id="bottomDock" class="h-[255px] shrink-0 surface-panel flex flex-col min-h-0 overflow-hidden">
-        <div class="h-10 shrink-0 px-4 border-b border-soft surface-alt flex items-center justify-between gap-4">
-          <div class="flex items-center gap-1">
-            <button type="button" class="tab-btn px-3 py-1 rounded-md text-xs font-semibold transition-colors" data-tab="tabCompare" style="background: var(--bg-elevated); color: var(--accent-text);">Solver Benchmarks</button>
-            <button type="button" class="tab-btn px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-main transition-colors" data-tab="tabPareto">Pareto Frontier</button>
-            <button type="button" class="tab-btn px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-main transition-colors" data-tab="tabSchedule">Turn-by-Turn &amp; Gantt</button>
-            <button type="button" class="tab-btn px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-main transition-colors" data-tab="tabNodes">Node Table</button>
-          </div>
-          <div class="flex items-center gap-3 min-w-0">
-            <div id="activeRouteSequence" class="hidden lg:flex items-center gap-1 font-mono text-[10px] text-muted truncate max-w-[460px]"></div>
-            <button id="btnToggleDock" type="button" title="Collapse / Expand Benchmarks" class="p-1 rounded hover:opacity-80 text-muted">
-              <span id="dockToggleIcon" class="material-symbols-outlined text-[16px]">keyboard_arrow_down</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="dockBody" class="flex-1 overflow-y-auto custom-scrollbar min-h-0">
-          <!-- Tab 1: Solver Benchmarks -->
-          <div id="tabCompare" class="tab-pane">
-            <table class="w-full text-left border-collapse tabular-nums">
-              <thead class="sticky top-0 z-10 surface-panel border-b border-theme font-mono text-[10px] text-dim uppercase tracking-wider">
-                <tr>
-                  <th class="py-2 px-4 font-medium">Solver / Strategy</th>
-                  <th class="py-2 px-3 text-right font-medium">Distance</th>
-                  <th class="py-2 px-3 text-right font-medium">Time (h)</th>
-                  <th class="py-2 px-3 text-right font-medium">Cost ($)</th>
-                  <th class="py-2 px-3 text-right font-medium">Risk Score</th>
-                  <th class="py-2 px-3 text-right font-medium">Runtime</th>
-                  <th class="py-2 px-3 text-right font-medium">Opt Gap</th>
-                  <th class="py-2 px-3 text-center font-medium">Status</th>
-                  <th class="py-2 px-4 text-right font-medium">Badge</th>
-                </tr>
-              </thead>
-              <tbody id="compareTableBody" class="divide-y font-mono text-[11px]" style="--tw-divide-opacity: 1;"></tbody>
-            </table>
-          </div>
-
-          <!-- Tab 2: Pareto Frontier -->
-          <div id="tabPareto" class="tab-pane hidden p-3 h-full">
-            <div class="grid grid-cols-12 gap-3 h-full min-h-[175px]">
-              <div class="col-span-8 rounded-lg border border-theme p-2 relative" style="background: var(--bg-input);">
-                <canvas id="paretoCanvas" class="w-full h-full cursor-pointer"></canvas>
-              </div>
-              <div id="paretoList" class="col-span-4 overflow-y-auto custom-scrollbar space-y-1.5 pr-1"></div>
-            </div>
-          </div>
-
-          <!-- Tab 3: Turn-by-Turn & Schedule Gantt -->
-          <div id="tabSchedule" class="tab-pane hidden p-3 space-y-2.5">
-            <div class="flex items-center justify-between text-[10px] font-mono text-dim pb-1 border-b border-soft">
-              <span>STREET LEG DISPATCH &amp; TIME WINDOW ENVELOPE</span>
-              <div class="flex items-center gap-3">
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2 rounded-xs bg-emerald-500/25 border border-emerald-500/60 inline-block"></span> Window</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2 rounded-xs bg-amber-500/70 inline-block"></span> Wait</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2 rounded-xs bg-blue-500 inline-block"></span> Service</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2 rounded-xs bg-red-500 inline-block"></span> Violation</span>
-              </div>
-            </div>
-            <div id="ganttContainer" class="space-y-1.5"></div>
-          </div>
-
-          <!-- Tab 4: Node Table -->
-          <div id="tabNodes" class="tab-pane hidden">
-            <table class="w-full text-left border-collapse tabular-nums">
-              <thead class="sticky top-0 z-10 surface-panel border-b border-theme font-mono text-[10px] text-dim uppercase tracking-wider">
-                <tr>
-                  <th class="py-2 px-4 font-medium">Node</th>
-                  <th class="py-2 px-3 font-medium">X</th>
-                  <th class="py-2 px-3 font-medium">Y</th>
-                  <th class="py-2 px-3 font-medium">Risk</th>
-                  <th class="py-2 px-3 font-medium">Demand</th>
-                  <th class="py-2 px-3 font-medium">TW Start</th>
-                  <th class="py-2 px-4 font-medium">TW End</th>
-                </tr>
-              </thead>
-              <tbody id="nodeEditorBody" class="divide-y text-xs"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </main>
-  </div>
-
-  <!-- Keyboard Shortcuts Modal -->
-  <div id="shortcutsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs">
-    <div class="surface-glass rounded-xl p-5 w-[360px] space-y-3 text-xs">
-      <div class="flex items-center justify-between border-b border-soft pb-2">
-        <span class="font-display font-semibold text-sm text-main">Keyboard Shortcuts</span>
-        <button id="btnCloseShortcuts" type="button" class="text-muted hover:text-main font-mono">×</button>
-      </div>
-      <div class="grid grid-cols-2 gap-y-1.5 font-mono text-[11px]">
-        <span class="text-dim">Ctrl/Cmd + Z</span><span class="text-main">Undo</span>
-        <span class="text-dim">Ctrl/Cmd + Shift + Z</span><span class="text-main">Redo</span>
-        <span class="text-dim">Space</span><span class="text-main">Play / Pause Vehicle</span>
-        <span class="text-dim">O</span><span class="text-main">Toggle Obstacle Mode</span>
-        <span class="text-dim">M</span><span class="text-main">Switch Tour / Corridor</span>
-        <span class="text-dim">F</span><span class="text-main">Fit Map to View</span>
-        <span class="text-dim">? / Esc</span><span class="text-main">Toggle This Help</span>
-      </div>
-    </div>
   </div>
 
   <script type="module" src="/static/js/main.js"></script>

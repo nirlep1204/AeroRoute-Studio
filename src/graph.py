@@ -264,6 +264,28 @@ class GraphContext:
         if self.use_metric_closure:
             self._build_metric_closure()
 
+    def resolve_weights(
+        self,
+        override: Optional[Tuple[float, float, float]] = None,
+    ) -> Tuple[float, float, float]:
+        """Return active (cost, time, risk) weights using override or constraint defaults."""
+        if override is not None:
+            return override
+        return (
+            self.constraints.weight_cost,
+            self.constraints.weight_time,
+            self.constraints.weight_risk,
+        )
+
+    def normalized_weights(
+        self,
+        override: Optional[Tuple[float, float, float]] = None,
+    ) -> Tuple[float, float, float]:
+        """Return (cost, time, risk) weights normalized to sum to 1."""
+        w_c, w_t, w_r = self.resolve_weights(override)
+        w_sum = max(self.solver_settings.eps, w_c + w_t + w_r)
+        return w_c / w_sum, w_t / w_sum, w_r / w_sum
+
     def get_edge(self, u: int, v: int) -> EdgeMetrics:
         if (u, v) in self.edge_metrics:
             return self.edge_metrics[(u, v)]
