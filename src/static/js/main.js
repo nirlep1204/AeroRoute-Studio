@@ -20,7 +20,7 @@ const appState = {
   scenarioDirty: false,
   selectedItem: null, // { type: 'node', id } | { type: 'edge', index } | null
   connectFirstNodeId: null,
-  viewport: { panX: 0, panY: 0, zoom: 1.0 },
+  viewport: { panX: 0, panY: 0, zoom: 1.0, bounds: { minX: 0, maxX: 100, minY: 0, maxY: 60 } },
   drag: { mode: null, nodeId: null, startX: 0, startY: 0, origPanX: 0, origPanY: 0, moved: false },
   lastTransform: null,
 };
@@ -278,24 +278,29 @@ function populateScenarioControls(scenario) {
   el('destGroup').style.display = el('modeSelect').value === 'point_to_point' ? 'block' : 'none';
   el('blockedCount').textContent = String(appState.blockedEdges.length);
 
-  appState.viewport = { panX: 0, panY: 0, zoom: 1.0 };
-  el('zoomLabel').textContent = '100%';
+  fitViewportToScenario();
 }
 
-/* ---------- Canvas Rendering, Pan, Zoom & Vehicle Highlighting ---------- */
-function computeCanvasTransform(canvas, scenario) {
-  const pts = scenario.nodes.map(n => ({ node: n, ...getNodeCoords(n) }));
+/* ---------- Canvas Free-Space Viewport, Pan, Zoom & Vehicle Highlighting ---------- */
+function fitViewportToScenario() {
+  const scenario = appState.scenario;
+  const pts = (scenario?.nodes || []).map(n => getNodeCoords(n));
   let minX = pts.length ? Math.min(...pts.map(p => p.x)) : 0;
   let maxX = pts.length ? Math.max(...pts.map(p => p.x)) : 100;
   let minY = pts.length ? Math.min(...pts.map(p => p.y)) : 0;
-  let maxY = pts.length ? Math.max(...pts.map(p => p.y)) : 100;
+  let maxY = pts.length ? Math.max(...pts.map(p => p.y)) : 60;
   if (maxX - minX < 1e-3) { minX -= 25; maxX += 25; }
   if (maxY - minY < 1e-3) { minY -= 25; maxY += 25; }
+  appState.viewport = { panX: 0, panY: 0, zoom: 1.0, bounds: { minX, maxX, minY, maxY } };
+  el('zoomLabel').textContent = '100%';
+}
 
+function computeCanvasTransform(canvas) {
+  const { minX, maxX, minY, maxY } = appState.viewport.bounds;
   const pad = 42;
   const baseScale = Math.min(
-    (canvas.width - 2 * pad) / (maxX - minX),
-    (canvas.height - 2 * pad) / (maxY - minY)
+    (canvas.width - 2 * pad) / Math.max(1e-3, maxX - minX),
+    (canvas.height - 2 * pad) / Math.max(1e-3, maxY - minY)
   );
   const scale = baseScale * appState.viewport.zoom;
   const midWorldX = (minX + maxX) / 2;
@@ -357,7 +362,7 @@ function drawGraph() {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  const tr = computeCanvasTransform(canvas, scenario);
+  const tr = computeCanvasTransform(canvas);
   appState.lastTransform = tr;
   appState.projectedNodes.clear();
   scenario.nodes.forEach(node => {
@@ -366,16 +371,30 @@ function drawGraph() {
     appState.projectedNodes.set(node.id, { x: c.x, y: c.y, node });
   });
 
-  // Subtle empty state grid + prompt when custom map has zero points yet
-  if (scenario.nodes.length === 0) {
+  // Free-space world coordinate grid in Builder mode so moving points never feels like camera drift
+  if (appState.viewMode === 'builder' || scenario.nodes.length === 0) {
+    const topLeftW = tr.canvasToWorld(0, 0);
+    const botRightW = tr.canvasToWorld(canvas.width, canvas.height);
+    const spanW = Math.max(10, Math.abs(botRightW.x - topLeftW.x));
+    const stepW = Math.pow(10, Math.floor(Math.log10(spanW / 8))) || 10;
+    const xStart = Math.floor(Math.min(topLeftW.x, botRightW.x) / stepW) * stepW;
+    const xEnd = Math.ceil(Math.max(topLeftW.x, botRightW.x) / stepW) * stepW;
+    const yStart = Math.floor(Math.min(topLeftW.y, botRightW.y) / stepW) * stepW;
+    const yEnd = Math.ceil(Math.max(topLeftW.y, botRightW.y) / stepW) * stepW;
+
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = 1;
-    for (let gx = 40; gx < canvas.width; gx += 40) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+    for (let wx = xStart; wx <= xEnd; wx += stepW) {
+      const cx = tr.worldToCanvas(wx, 0).x;
+      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height); ctx.stroke();
     }
-    for (let gy = 40; gy < canvas.height; gy += 40) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+    for (let wy = yStart; wy <= yEnd; wy += stepW) {
+      const cy = tr.worldToCanvas(0, wy).y;
+      ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy); ctx.stroke();
     }
+  }
+
+  if (scenario.nodes.length === 0) {
     ctx.fillStyle = '#64748b';
     ctx.font = '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -970,8 +989,7 @@ function setViewMode(mode, { commitBuilder = false } = {}) {
     el('blockedCount').textContent = String(appState.blockedEdges.length);
     appState.selectedItem = null;
     el('bTool').value = appState.scenario.nodes.length === 0 ? 'add_node' : 'select';
-    appState.viewport = { panX: 0, panY: 0, zoom: 1.0 };
-    el('zoomLabel').textContent = '100%';
+    fitViewportToScenario();
   } else {
     appState.builderDraft = appState.scenario;
     appState.selectedItem = null;
@@ -1199,8 +1217,7 @@ async function init() {
     drawGraph();
   });
   el('btnZoomReset').addEventListener('click', () => {
-    appState.viewport = { panX: 0, panY: 0, zoom: 1.0 };
-    el('zoomLabel').textContent = '100%';
+    fitViewportToScenario();
     drawGraph();
   });
 
@@ -1214,6 +1231,7 @@ async function init() {
     appState.blockedEdges = [];
     el('bTool').value = 'add_node';
     el('blockedCount').textContent = '0';
+    fitViewportToScenario();
     syncBuilderInspector();
     refreshScenarioHeader();
     drawGraph();
