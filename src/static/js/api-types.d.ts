@@ -269,7 +269,6 @@ export interface PlanningConstraints {
   driver_break_duration?: number;
   pickup_delivery_pairs?: Array<Array<string>>;
   balance_loads?: boolean;
-  min_road_speed?: number | null;
   max_road_speed?: number | null;
   uniform_road_speed?: boolean;
   warm_start?: boolean;

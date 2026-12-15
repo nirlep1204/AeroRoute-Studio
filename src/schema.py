@@ -89,7 +89,6 @@ class PlanningConstraints(BaseModel):
     driver_break_duration: float = 0.5
     pickup_delivery_pairs: List[List[str]] = Field(default_factory=list)
     balance_loads: bool = False
-    min_road_speed: Optional[float] = None
     max_road_speed: Optional[float] = None
     uniform_road_speed: bool = False
     warm_start: bool = True

@@ -1,4 +1,6 @@
 import importlib.util
+import math
+import random
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -523,4 +525,268 @@ def solve_fleet_dispatch(
         elapsed,
         route_capacities=route_caps,
         route_speeds=route_spds,
+    )
+
+
+def _finalize_fleet_assignments(
+    ctx: GraphContext,
+    algorithm_id: str,
+    display_name: str,
+    depots: List[int],
+    veh_routes: List[List[int]],
+    elapsed_ms: float,
+    theoretical_bound: Optional[str] = None,
+) -> RouteSolution:
+    raw_routes: List[Tuple[int, List[int]]] = []
+    route_caps: List[float] = []
+    route_spds: List[float] = []
+    for k, stops in enumerate(veh_routes):
+        if stops:
+            dep = depots[k % len(depots)]
+            raw_routes.append((dep, [dep, *stops, dep]))
+            route_caps.append(ctx.get_vehicle_capacity(k + 1))
+            v_spd = ctx.get_vehicle_speed(k + 1)
+            route_spds.append(v_spd if v_spd is not None else ctx.speed)
+    return _assemble_fleet_solution(
+        ctx,
+        algorithm_id,
+        display_name,
+        raw_routes,
+        elapsed_ms,
+        theoretical_bound=theoretical_bound,
+        route_capacities=route_caps,
+        route_speeds=route_spds,
+    )
+
+
+def solve_clarke_wright(ctx: GraphContext) -> RouteSolution:
+    """Clarke-Wright parallel savings VRP respecting per-vehicle capacities and speeds."""
+    t0 = time.perf_counter()
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+    num_veh = max(1, ctx.constraints.num_vehicles)
+    origin = depots[0]
+
+    if not clients:
+        return _finalize_fleet_assignments(
+            ctx, "clarke_wright", "Clarke-Wright Savings VRP", depots, [[]], 0.0, "Constructive Savings"
+        )
+
+    routes: Dict[int, List[int]] = {i: [c] for i, c in enumerate(clients)}
+    node_to_route: Dict[int, int] = {c: i for i, c in enumerate(clients)}
+    route_loads: Dict[int, float] = {i: ctx.nodes[c].demand for i, c in enumerate(clients)}
+    max_cap = max(ctx.get_vehicle_capacity(v + 1) for v in range(num_veh)) if ctx.constraints.enforce_capacity else float("inf")
+
+    def leg_cost(u: int, v: int) -> float:
+        em = ctx.get_tour_edge(u, v)
+        return em.distance + (ctx.solver_settings.blocked_hop_penalty if em.blocked else 0.0)
+
+    savings = [
+        (leg_cost(origin, u) + leg_cost(v, origin) - leg_cost(u, v), u, v)
+        for u in clients
+        for v in clients
+        if u != v
+    ]
+    savings.sort(key=lambda x: x[0], reverse=True)
+
+    for sav, u, v in savings:
+        if sav <= 0 and len(routes) <= num_veh:
+            break
+        ru, rv = node_to_route[u], node_to_route[v]
+        if ru == rv:
+            continue
+        seq_u, seq_v = routes[ru], routes[rv]
+        if seq_u[-1] != u or seq_v[0] != v:
+            continue
+        merged_load = route_loads[ru] + route_loads[rv]
+        if merged_load > max_cap + ctx.solver_settings.time_window_eps:
+            continue
+        routes[ru] = seq_u + seq_v
+        route_loads[ru] = merged_load
+        for node in seq_v:
+            node_to_route[node] = ru
+        del routes[rv]
+        del route_loads[rv]
+
+    # Pack merged chains onto fleet slots (largest chains first into highest-capacity vehicles)
+    sorted_chains = sorted(routes.values(), key=lambda seq: sum(ctx.nodes[c].demand for c in seq), reverse=True)
+    veh_slots = sorted(range(num_veh), key=lambda k: ctx.get_vehicle_capacity(k + 1), reverse=True)
+    veh_routes: List[List[int]] = [[] for _ in range(num_veh)]
+    for idx, chain in enumerate(sorted_chains):
+        if idx < num_veh:
+            veh_routes[veh_slots[idx]].extend(chain)
+        else:
+            best_v = min(range(num_veh), key=lambda k: sum(ctx.nodes[c].demand for c in veh_routes[k]))
+            veh_routes[best_v].extend(chain)
+
+    return _finalize_fleet_assignments(
+        ctx,
+        "clarke_wright",
+        "Clarke-Wright Savings VRP",
+        depots,
+        veh_routes,
+        (time.perf_counter() - t0) * 1000.0,
+        "Constructive Savings",
+    )
+
+
+def solve_sweep_vrp(ctx: GraphContext) -> RouteSolution:
+    """Polar angle Sweep clustering + nearest-neighbor intra-route ordering."""
+    t0 = time.perf_counter()
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+    num_veh = max(1, ctx.constraints.num_vehicles)
+    origin_node = ctx.nodes[depots[0]]
+
+    clients_sorted = sorted(
+        clients,
+        key=lambda i: (
+            math.atan2(ctx.nodes[i].y - origin_node.y, ctx.nodes[i].x - origin_node.x),
+            ctx.get_tour_edge(depots[0], i).distance,
+        ),
+    )
+
+    veh_routes: List[List[int]] = [[] for _ in range(num_veh)]
+    veh_loads: List[float] = [0.0 for _ in range(num_veh)]
+    caps = [ctx.get_vehicle_capacity(k + 1) for k in range(num_veh)]
+
+    v_idx = 0
+    for c in clients_sorted:
+        dem = ctx.nodes[c].demand
+        while (
+            v_idx < num_veh - 1
+            and ctx.constraints.enforce_capacity
+            and veh_loads[v_idx] + dem > caps[v_idx] + ctx.solver_settings.time_window_eps
+        ):
+            v_idx += 1
+        veh_routes[v_idx].append(c)
+        veh_loads[v_idx] += dem
+
+    # Order each vehicle's assigned stops by nearest neighbor from depot
+    ordered_routes: List[List[int]] = []
+    for k, stops in enumerate(veh_routes):
+        cur = depots[k % len(depots)]
+        rem = list(stops)
+        seq: List[int] = []
+        while rem:
+            nxt = min(rem, key=lambda j: ctx.get_tour_edge(cur, j).distance)
+            rem.remove(nxt)
+            seq.append(nxt)
+            cur = nxt
+        ordered_routes.append(seq)
+
+    return _finalize_fleet_assignments(
+        ctx,
+        "sweep_vrp",
+        "Polar Sweep VRP",
+        depots,
+        ordered_routes,
+        (time.perf_counter() - t0) * 1000.0,
+        "Geometric Clustering",
+    )
+
+
+def solve_fleet_sa(ctx: GraphContext) -> RouteSolution:
+    """Multi-vehicle Simulated Annealing optimizing heterogeneous fleet routes & balance."""
+    t0 = time.perf_counter()
+    s_cfg = ctx.solver_settings
+    depots = _resolve_depots(ctx)
+    depot_set = set(depots)
+    clients = [i for i in ctx.service_indices if i not in depot_set]
+    num_veh = max(1, ctx.constraints.num_vehicles)
+
+    # Warm-start from Polar Sweep or Greedy Dispatch assignments
+    seed_sol = solve_sweep_vrp(ctx)
+    veh_routes: List[List[int]] = [[] for _ in range(num_veh)]
+    for idx, vr in enumerate(seed_sol.vehicle_routes):
+        if idx < num_veh:
+            veh_routes[idx] = [ctx.id_to_idx[nid] for nid in vr.path_ids if ctx.id_to_idx[nid] not in depot_set]
+
+    covered = {c for rt in veh_routes for c in rt}
+    for c in clients:
+        if c not in covered:
+            veh_routes[0].append(c)
+
+    nw_c, nw_t, nw_r = ctx.normalized_weights()
+    caps = [ctx.get_vehicle_capacity(k + 1) for k in range(num_veh)]
+    spds = [ctx.get_vehicle_speed(k + 1) or ctx.speed for k in range(num_veh)]
+
+    def fast_score(state: List[List[int]]) -> float:
+        tot_c, tot_r, max_t, penalty = 0.0, 0.0, 0.0, 0.0
+        loads: List[float] = []
+        for k, rt in enumerate(state):
+            dep = depots[k % len(depots)]
+            if not rt:
+                loads.append(0.0)
+                continue
+            seq = [dep, *rt, dep]
+            load_k = ctx.nodes[dep].demand + sum(ctx.nodes[n].demand for n in rt)
+            loads.append(load_k)
+            if ctx.constraints.enforce_capacity and load_k > caps[k]:
+                penalty += (load_k - caps[k]) * s_cfg.penalty_capacity_violation
+            t_k = 0.0
+            prev = seq[0]
+            for step_i, nxt in enumerate(seq[1:], start=1):
+                em = ctx.get_tour_edge(prev, nxt)
+                if em.blocked:
+                    penalty += s_cfg.penalty_blocked_edge
+                tot_c += em.cost
+                eff_spd = min(spds[k], em.base_speed)
+                t_k += (em.distance / max(0.1, eff_spd)) * em.traffic_factor + ctx.nodes[nxt].service_time
+                tot_r += em.edge_risk + (ctx.nodes[nxt].risk * step_i if nxt != dep else 0.0)
+                prev = nxt
+            max_t = max(max_t, t_k)
+        bal = ((max(loads) - min(loads)) / max(1.0, max(caps))) * s_cfg.fleet_balance_weight if ctx.constraints.balance_loads else 0.0
+        return nw_c * (tot_c / ctx.ref_cost) + nw_t * (max_t / ctx.ref_time) + nw_r * (tot_r / ctx.ref_risk) + bal + penalty
+
+    rng = random.Random(ctx.constraints.seed if ctx.constraints.seed is not None else s_cfg.sa_seed)
+    curr = [list(rt) for rt in veh_routes]
+    curr_sc = fast_score(curr)
+    best = [list(rt) for rt in curr]
+    best_sc = curr_sc
+    temp = s_cfg.sa_initial_temp
+
+    for _ in range(s_cfg.pareto_sa_iterations):
+        cand = [list(rt) for rt in curr]
+        non_empty = [k for k, rt in enumerate(cand) if rt]
+        if not non_empty:
+            break
+        move = rng.random()
+        if move < 0.4 or num_veh == 1:
+            k = rng.choice(non_empty)
+            if len(cand[k]) >= 2:
+                i, j = sorted(rng.sample(range(len(cand[k])), 2))
+                cand[k][i : j + 1] = reversed(cand[k][i : j + 1])
+        elif move < 0.75:
+            k1 = rng.choice(non_empty)
+            k2 = rng.randrange(num_veh)
+            idx1 = rng.randrange(len(cand[k1]))
+            node = cand[k1].pop(idx1)
+            pos = rng.randrange(len(cand[k2]) + 1)
+            cand[k2].insert(pos, node)
+        else:
+            if len(non_empty) >= 2:
+                k1, k2 = rng.sample(non_empty, 2)
+                i1, i2 = rng.randrange(len(cand[k1])), rng.randrange(len(cand[k2]))
+                cand[k1][i1], cand[k2][i2] = cand[k2][i2], cand[k1][i1]
+
+        new_sc = fast_score(cand)
+        delta = new_sc - curr_sc
+        denom = max(s_cfg.time_window_eps, temp * s_cfg.sa_temp_scale)
+        if delta < 0 or (temp > s_cfg.eps and math.exp(-min(50.0, delta / denom)) > rng.random()):
+            curr, curr_sc = cand, new_sc
+            if curr_sc < best_sc:
+                best, best_sc = [list(rt) for rt in curr], curr_sc
+        temp *= s_cfg.sa_cooling_rate
+
+    return _finalize_fleet_assignments(
+        ctx,
+        "fleet_sa",
+        "Multi-Vehicle Simulated Annealing",
+        depots,
+        best,
+        (time.perf_counter() - t0) * 1000.0,
+        "Metaheuristic VRP",
     )

@@ -197,13 +197,11 @@ class GraphContext:
                     else self.speed
                 )
                 if constraints.max_road_speed is not None:
-                    raw_speed = (
+                    effective_speed = (
                         constraints.max_road_speed
                         if constraints.uniform_road_speed
                         else min(raw_speed, constraints.max_road_speed)
                     )
-                if constraints.min_road_speed is not None:
-                    effective_speed = max(constraints.min_road_speed, raw_speed)
                 else:
                     effective_speed = raw_speed
                 traffic_mult = edge_obj.traffic_factor if edge_obj else 1.0
@@ -243,7 +241,7 @@ class GraphContext:
         peak_speed_mult = 1.05 if self.use_time_dependent else 1.0
         self.max_effective_speed = (
             max(
-                [self.speed, *(constraints.min_road_speed for _ in [0] if constraints.min_road_speed is not None)]
+                [self.speed, *(constraints.max_road_speed for _ in [0] if constraints.max_road_speed is not None)]
                 + [
                     (edge.speed_limit * speed_scale) / max(0.1, edge.traffic_factor)
                     for edge in scenario.edges
@@ -339,8 +337,6 @@ class GraphContext:
         veh_spd = speed_override if speed_override is not None else self.get_vehicle_speed(vehicle_id)
         if veh_spd is not None:
             eff_spd = min(veh_spd, edge.base_speed)
-            if self.constraints.min_road_speed is not None:
-                eff_spd = max(self.constraints.min_road_speed, eff_spd)
             if self.use_time_dependent and depart_hour is not None:
                 return compute_fifo_travel_time(
                     edge.distance, eff_spd, depart_hour, edge.road_type, edge.traffic_factor

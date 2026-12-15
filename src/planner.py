@@ -58,7 +58,14 @@ from src.solvers.routing import (
     solve_simulated_annealing,
 )
 from src.solvers.scaling import run_scaling_study
-from src.solvers.vrp_adapters import solve_fleet_dispatch, solve_ortools, solve_pyvrp
+from src.solvers.vrp_adapters import (
+    solve_clarke_wright,
+    solve_fleet_dispatch,
+    solve_fleet_sa,
+    solve_ortools,
+    solve_pyvrp,
+    solve_sweep_vrp,
+)
 from src.storage import ScenarioSQLiteStore
 
 
@@ -169,6 +176,9 @@ class RoutePlannerService:
             "pyvrp": solve_pyvrp,
             "ortools": solve_ortools,
             "fleet_dispatch": solve_fleet_dispatch,
+            "clarke_wright": solve_clarke_wright,
+            "sweep_vrp": solve_sweep_vrp,
+            "fleet_sa": solve_fleet_sa,
         }
         solver_fn = tour_dispatch.get(algorithm, solve_simulated_annealing)
         return solver_fn(ctx)
@@ -268,7 +278,14 @@ class RoutePlannerService:
             if algorithms:
                 target_algos = algorithms
             elif is_multi_fleet:
-                target_algos = ["pyvrp", "ortools", "fleet_dispatch"]
+                target_algos = [
+                    "pyvrp",
+                    "ortools",
+                    "fleet_sa",
+                    "clarke_wright",
+                    "sweep_vrp",
+                    "fleet_dispatch",
+                ]
             else:
                 default_algos = [
                     "simulated_annealing",
@@ -297,6 +314,9 @@ class RoutePlannerService:
                 "pyvrp": solve_pyvrp,
                 "ortools": solve_ortools,
                 "fleet_dispatch": solve_fleet_dispatch,
+                "clarke_wright": solve_clarke_wright,
+                "sweep_vrp": solve_sweep_vrp,
+                "fleet_sa": solve_fleet_sa,
             }
             for algo in target_algos:
                 if algo in dispatch:

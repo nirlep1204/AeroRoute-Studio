@@ -120,6 +120,7 @@
     button { cursor: pointer; font-weight: 600; }
     button:hover { border-color: var(--accent); }
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.danger { color: var(--bad); border-color: var(--bad); }
     button.inline { width: auto; padding: 5px 10px; font-size: 12px; }
     button.tab-active { background: var(--accent); color: #fff; border-color: var(--accent); }
     button.tiny { width: auto; padding: 3px 8px; font-size: 11px; }
@@ -330,15 +331,9 @@
         </div>
 
         <div class="section-box">
-          <div class="row-2">
-            <div>
-              <label for="minRoadSpeed">All Roads Min Speed</label>
-              <input id="minRoadSpeed" type="number" min="0.5" step="1" placeholder="Real-life min" />
-            </div>
-            <div>
-              <label for="maxRoadSpeed">All Roads Max Limit</label>
-              <input id="maxRoadSpeed" type="number" min="1" step="5" placeholder="Road limit" />
-            </div>
+          <div>
+            <label for="maxRoadSpeed">All Roads Max Speed Limit</label>
+            <input id="maxRoadSpeed" type="number" min="1" step="5" placeholder="Use per-road limits" />
           </div>
           <label class="chk"><input id="chkUniformSpeed" type="checkbox" /> Same Max Speed Limit For All Roads</label>
         </div>
@@ -378,69 +373,95 @@
             <input id="bMapName" type="text" value="Custom Delivery Network" />
           </div>
           <div>
-            <label for="bTool">Builder Action</label>
+            <label for="bTool">Builder Tool</label>
             <select id="bTool">
-              <option value="move_node">Drag / Move Point</option>
-              <option value="add_node">Add Point (or Drag Existing)</option>
-              <option value="connect_road">Connect Road (Click 2 Points)</option>
-              <option value="toggle_road">Mark Road Open / Closed</option>
+              <option value="add_node">Add Point</option>
+              <option value="select">Select / Move / Edit</option>
+              <option value="connect_road">Connect Road (2 Points)</option>
               <option value="delete_item">Delete Point or Road</option>
-              <option value="set_origin">Set Depot / Origin</option>
-              <option value="set_dest">Set Destination</option>
             </select>
           </div>
         </div>
 
-        <div class="section-box">
-          <div class="row-2">
-            <div>
-              <label for="bNodeName">Point Name</label>
-              <input id="bNodeName" type="text" placeholder="Area A" />
-            </div>
-            <div>
-              <label for="bNodeDemand">Area Load</label>
-              <input id="bNodeDemand" type="number" min="0" step="1" value="10" />
-            </div>
+        <!-- Contextual Point Inspector -->
+        <div id="pointInspector" class="section-box hidden">
+          <div class="slider-row">
+            <label style="margin:0;">Selected Point</label>
+            <span id="inspNodeId" class="pill"></span>
+          </div>
+          <div>
+            <label for="inspNodeName">Point Name</label>
+            <input id="inspNodeName" type="text" />
           </div>
           <div class="row-2">
             <div>
-              <label for="bNodeRisk">Point Risk</label>
-              <input id="bNodeRisk" type="number" min="0" step="0.5" value="2" />
+              <label for="inspNodeDemand">Load / Demand</label>
+              <input id="inspNodeDemand" type="number" min="0" step="1" />
             </div>
             <div>
-              <label for="bRoadDist">Road Distance</label>
-              <input id="bRoadDist" type="number" min="0.1" step="0.5" placeholder="Auto (geom)" />
+              <label for="inspNodeRisk">Risk</label>
+              <input id="inspNodeRisk" type="number" min="0" step="0.5" />
             </div>
           </div>
           <div class="row-2">
-            <div>
-              <label for="bRoadSpeed">Road Max Speed</label>
-              <input id="bRoadSpeed" type="number" min="1" step="5" value="40" />
-            </div>
-            <div style="display:flex; flex-direction:column; justify-content:flex-end; gap:4px;">
-              <label class="chk"><input id="bOneWay" type="checkbox" /> One-Way</label>
-              <label class="chk"><input id="bRoadClosed" type="checkbox" /> Start Closed</label>
-            </div>
+            <button id="btnSetSelectedOrigin" type="button">Mark Depot</button>
+            <button id="btnSetSelectedDest" type="button">Mark Dest</button>
           </div>
+          <button id="btnDeleteSelectedNode" class="danger" type="button">Delete Point</button>
         </div>
 
-        <div class="section-box">
+        <!-- Contextual Road Inspector -->
+        <div id="roadInspector" class="section-box hidden">
+          <div class="slider-row">
+            <label style="margin:0;">Selected Road</label>
+            <span id="inspEdgeLabel" class="pill"></span>
+          </div>
           <div class="row-2">
             <div>
-              <label for="bAllMaxSpeed">Global Road Limit</label>
-              <input id="bAllMaxSpeed" type="number" min="1" step="5" value="40" />
+              <label for="inspEdgeDist">Road Distance</label>
+              <input id="inspEdgeDist" type="number" min="0.1" step="0.5" />
             </div>
             <div style="display:flex; align-items:flex-end;">
-              <button id="btnApplyAllMaxSpeed" type="button">Same Max For All</button>
+              <button id="btnRecalcEdgeDist" type="button">Auto Calc</button>
             </div>
           </div>
-          <button id="btnApplyMinFloor" type="button">Enforce Min Speed On All Roads</button>
+          <div>
+            <label for="inspEdgeSpeed">Road Max Speed Limit</label>
+            <input id="inspEdgeSpeed" type="number" min="1" step="5" />
+          </div>
+          <div class="row-2">
+            <div>
+              <label for="inspEdgeDir">Direction</label>
+              <select id="inspEdgeDir">
+                <option value="two_way">Two-Way</option>
+                <option value="one_way">One-Way (A → B)</option>
+              </select>
+            </div>
+            <div>
+              <label for="inspEdgeStatus">Road Status</label>
+              <select id="inspEdgeStatus">
+                <option value="open">Open</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+          </div>
+          <button id="btnDeleteSelectedEdge" class="danger" type="button">Delete Road</button>
+        </div>
+
+        <!-- Builder Global Max Speed (matches Route Planner) -->
+        <div class="section-box">
+          <div>
+            <label for="bAllMaxSpeed">All Roads Max Speed Limit</label>
+            <input id="bAllMaxSpeed" type="number" min="1" step="5" value="40" />
+          </div>
+          <label class="chk"><input id="bUniformMaxSpeed" type="checkbox" /> Same Max Speed Limit For All Roads</label>
+          <button id="btnApplyAllMaxSpeed" type="button">Apply Max Limit To All Roads</button>
         </div>
 
         <div class="section-box">
-          <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run</button>
-          <button id="btnRunBuilderPreview" type="button">Preview In Planner</button>
-          <button id="btnBlankMap" type="button">New Blank Setup</button>
+          <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run in Planner</button>
+          <button id="btnRunBuilderPreview" type="button">Run in Route Planner</button>
+          <button id="btnBlankMap" type="button">Clear Map (Start Empty)</button>
         </div>
       </div>
 

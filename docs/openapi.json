@@ -2135,17 +2135,6 @@
             "title": "Balance Loads",
             "default": false
           },
-          "min_road_speed": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Road Speed"
-          },
           "max_road_speed": {
             "anyOf": [
               {
