@@ -1,3 +1,4 @@
+from src.solvers.alns import solve_alns
 from src.solvers.pathfinding import (
     solve_alt,
     solve_astar,
@@ -44,4 +45,5 @@ __all__ = [
     "solve_edf_scheduler",
     "solve_genetic",
     "compute_tour_pareto_frontier",
+    "solve_alns",
 ]

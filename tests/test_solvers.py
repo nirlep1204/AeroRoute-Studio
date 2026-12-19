@@ -78,3 +78,64 @@ def test_capacity_and_time_window_constraints():
     sol = service.solve(scenario, "nearest_neighbor", tight_constraints)
     assert sol.is_feasible is False
     assert any("Capacity exceeded" in v for v in sol.violations)
+
+
+def test_open_vs_closed_tour_destination():
+    service = RoutePlannerService()
+    scenario = service.load_scenario("regional_supply_chain")
+    depot = scenario.origin_id
+    chosen_dest = scenario.nodes[3].id
+    assert chosen_dest != depot
+
+    # Open tour with explicit destination: starts at depot, ends at chosen_dest
+    open_res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(
+            mode="tour",
+            origin_id=depot,
+            destination_id=chosen_dest,
+            enforce_time_windows=False,
+            enforce_capacity=False,
+        ),
+        include_pareto=False,
+    )
+    for sol in open_res.solutions:
+        assert sol.path_ids[0] == depot
+        assert sol.path_ids[-1] == chosen_dest
+
+    # Closed tour with no separate destination (""): starts and ends at depot
+    closed_res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(
+            mode="tour",
+            origin_id=depot,
+            destination_id="",
+            enforce_time_windows=False,
+            enforce_capacity=False,
+        ),
+        include_pareto=False,
+    )
+    for sol in closed_res.solutions:
+        assert sol.path_ids[0] == depot
+        assert sol.path_ids[-1] == depot
+
+    # Multi-vehicle open tour: every vehicle starts at depot and ends at chosen_dest
+    fleet_res = service.compare(
+        scenario,
+        constraints=PlanningConstraints(
+            mode="tour",
+            origin_id=depot,
+            destination_id=chosen_dest,
+            num_vehicles=2,
+            vehicle_capacities=[100.0, 100.0],
+            vehicle_speeds=[40.0, 40.0],
+            enforce_time_windows=False,
+            enforce_capacity=False,
+        ),
+        include_pareto=False,
+    )
+    for sol in fleet_res.solutions:
+        assert len(sol.vehicle_routes) >= 1
+        for vr in sol.vehicle_routes:
+            assert vr.path_ids[0] == depot
+            assert vr.path_ids[-1] == chosen_dest

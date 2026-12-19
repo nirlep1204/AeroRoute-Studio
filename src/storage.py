@@ -36,7 +36,9 @@ class ScenarioSQLiteStore:
     def upsert_scenario(self, scenario: Scenario) -> None:
         now = datetime.now(timezone.utc).isoformat()
         payload = scenario.model_dump_json()
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 """
                 INSERT INTO scenarios (id, schema_version, name, payload_json, updated_at)
@@ -50,6 +52,11 @@ class ScenarioSQLiteStore:
                 (scenario.id, scenario.schema_version, scenario.name, payload, now),
             )
             conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def get_scenario(self, scenario_id: str) -> Optional[Scenario]:
         with self._connect() as conn:
@@ -83,7 +90,14 @@ class ScenarioSQLiteStore:
                 continue
 
     def delete_scenario(self, scenario_id: str) -> bool:
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             cur = conn.execute("DELETE FROM scenarios WHERE id = ?", (scenario_id,))
             conn.commit()
             return cur.rowcount > 0
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()

@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
+from src.capabilities import list_algorithm_capabilities
 from src.planner import RoutePlannerService
 from src.schema import (
     AlternativeRoute,
@@ -53,6 +54,16 @@ app = FastAPI(
 )
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+@app.middleware("http")
+async def disable_static_cache(request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/static/") or request.url.path == "/":
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+    return resp
 
 
 def _get_service() -> RoutePlannerService:
@@ -103,6 +114,11 @@ def get_vrp_backends():
     return list_vrp_backends()
 
 
+@app.get("/api/v1/algorithms")
+def get_algorithm_capabilities():
+    return list_algorithm_capabilities()
+
+
 @app.get("/api/v1/scenarios", response_model=List[Scenario])
 def list_scenarios():
     return _get_service().list_scenarios()
@@ -130,28 +146,34 @@ def save_scenario(scenario: Scenario):
 def plan_route(request: PlanRequest):
     svc = _get_service()
     scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
-    if request.path_ids:
-        return svc.evaluate_explicit_path(
-            scenario,
-            path_ids=request.path_ids,
-            algorithm=request.algorithm,
-            constraints=request.constraints,
-        )
-    return svc.solve(scenario, algorithm=request.algorithm, constraints=request.constraints)
+    try:
+        if request.path_ids:
+            return svc.evaluate_explicit_path(
+                scenario,
+                path_ids=request.path_ids,
+                algorithm=request.algorithm,
+                constraints=request.constraints,
+            )
+        return svc.solve(scenario, algorithm=request.algorithm, constraints=request.constraints)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/v1/compare", response_model=ComparisonResponse)
 def compare_algorithms(request: CompareRequest):
     svc = _get_service()
     scenario = _resolve_scenario(svc, request.scenario_id, request.scenario)
-    return svc.compare(
-        scenario,
-        constraints=request.constraints,
-        algorithms=request.algorithms,
-        include_pareto=request.include_pareto,
-        include_sota=request.include_sota,
-        include_tier3=request.include_tier3,
-    )
+    try:
+        return svc.compare(
+            scenario,
+            constraints=request.constraints,
+            algorithms=request.algorithms,
+            include_pareto=request.include_pareto,
+            include_sota=request.include_sota,
+            include_tier3=request.include_tier3,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/v1/alternatives", response_model=List[AlternativeRoute])
@@ -198,7 +220,10 @@ def benchmark_scaling(request: ScalingBenchmarkRequest):
 @app.post("/api/v1/maps/import-osm", response_model=Scenario)
 def import_osm_map(request: OsmImportRequest):
     svc = _get_service()
-    return svc.import_osm(request)
+    try:
+        return svc.import_osm(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/v1/solve/stream")

@@ -35,18 +35,25 @@ def _precompute_fast_tables(ctx: GraphContext):
     return d_mat, t_mat, c_mat, er_mat, blk_mat, risks, demands, tw_starts, tw_ends, svcs
 
 
+def _tour_end(ctx: GraphContext) -> int:
+    return ctx.dest_idx if ctx.has_fixed_dest else ctx.origin_idx
+
+
 def _fast_tour_score(
     perm: List[int],
     origin: int,
     tables: tuple,
     ctx: GraphContext,
     weights: Weights,
+    end_node: Optional[int] = None,
 ) -> float:
     """Fast scalar objective + constraint penalty evaluator for a candidate tour permutation."""
     _, t_mat, c_mat, er_mat, blk_mat, risks, demands, tw_starts, tw_ends, svcs = tables
     nw_c, nw_t, nw_r = ctx.normalized_weights(weights)
     s_cfg = ctx.solver_settings
     tw_eps = s_cfg.time_window_eps
+    end = origin if end_node is None else end_node
+    cons = ctx.constraints
 
     curr_t = ctx.start_time + svcs[origin]
     cum_cost = 0.0
@@ -54,10 +61,11 @@ def _fast_tour_score(
     cum_load = demands[origin]
     blocked_cnt = 0
     win_viol = 0
-    enforce_tw = ctx.constraints.enforce_time_windows
+    enforce_tw = cons.enforce_time_windows
 
     prev = origin
-    for step_idx, v in enumerate(perm, start=1):
+    step_idx = 1
+    for v in perm:
         if blk_mat[prev][v]:
             blocked_cnt += 1
         cum_cost += c_mat[prev][v]
@@ -66,30 +74,43 @@ def _fast_tour_score(
 
         arr = curr_t + t_mat[prev][v]
         if enforce_tw:
-            arr = max(arr, tw_starts[v])
+            if arr < tw_starts[v]:
+                arr = tw_starts[v]
             if arr > tw_ends[v] + tw_eps:
                 win_viol += 1
         curr_t = arr + svcs[v]
         prev = v
+        step_idx += 1
 
-    if blk_mat[prev][origin]:
+    if blk_mat[prev][end]:
         blocked_cnt += 1
-    cum_cost += c_mat[prev][origin]
-    cum_risk += er_mat[prev][origin]
-    curr_t += t_mat[prev][origin]
-    if enforce_tw and curr_t > tw_ends[origin] + tw_eps:
-        win_viol += 1
+    cum_cost += c_mat[prev][end]
+    if end != origin:
+        cum_risk += risks[end] * step_idx + er_mat[prev][end]
+        cum_load += demands[end]
+        arr = curr_t + t_mat[prev][end]
+        if enforce_tw:
+            if arr < tw_starts[end]:
+                arr = tw_starts[end]
+            if arr > tw_ends[end] + tw_eps:
+                win_viol += 1
+        curr_t = arr + svcs[end]
+    else:
+        cum_risk += er_mat[prev][end]
+        curr_t += t_mat[prev][end]
+        if enforce_tw and curr_t > tw_ends[end] + tw_eps:
+            win_viol += 1
 
     total_time = curr_t - ctx.start_time
-    cap_excess = max(0.0, cum_load - ctx.capacity) if ctx.constraints.enforce_capacity else 0.0
+    cap_excess = max(0.0, cum_load - ctx.capacity) if cons.enforce_capacity else 0.0
     budget_excess = (
-        max(0.0, cum_cost - ctx.constraints.max_budget)
-        if ctx.constraints.max_budget is not None
+        max(0.0, cum_cost - cons.max_budget)
+        if cons.max_budget is not None
         else 0.0
     )
     risk_excess = (
-        max(0.0, cum_risk - ctx.constraints.max_risk)
-        if ctx.constraints.max_risk is not None
+        max(0.0, cum_risk - cons.max_risk)
+        if cons.max_risk is not None
         else 0.0
     )
 
@@ -166,6 +187,7 @@ def solve_brute_force(ctx: GraphContext, override_weights: Optional[Weights] = N
     s_cfg = ctx.solver_settings
     max_n = s_cfg.brute_force_max_nodes
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
 
     service_stops = ctx.service_indices
     if len(service_stops) > max_n:
@@ -192,17 +214,19 @@ def solve_brute_force(ctx: GraphContext, override_weights: Optional[Weights] = N
     cap_penalty = cap_excess * s_cfg.penalty_capacity_violation
     max_budget, max_risk = ctx.constraints.max_budget, ctx.constraints.max_risk
 
-    other_stops = [i for i in service_stops if i != origin]
-    m = len(service_stops)
+    other_stops = [i for i in service_stops if i != origin and i != end_node]
+    m = 1 + len(other_stops)
     visited = {i: False for i in service_stops}
     visited[origin] = True
+    if end_node != origin:
+        visited[end_node] = True
     curr_path = [0] * (m + 1)
     curr_path[0] = origin
-    curr_path[m] = origin
+    curr_path[m] = end_node
 
     seed_perm = _extract_service_perm(ctx, solve_greedy(ctx, override_weights=weights), other_stops)
-    best_score = _fast_tour_score(seed_perm, origin, tables, ctx, weights)
-    best_path = [origin, *seed_perm, origin]
+    best_score = _fast_tour_score(seed_perm, origin, tables, ctx, weights, end_node=end_node)
+    best_path = [origin, *seed_perm, end_node]
 
     def dfs(
         step: int,
@@ -216,13 +240,22 @@ def solve_brute_force(ctx: GraphContext, override_weights: Optional[Weights] = N
         nonlocal best_score, best_path
 
         if step == m:
-            if blk_mat[prev][origin]:
+            if blk_mat[prev][end_node]:
                 blk_cnt += 1
-            f_cost = cum_cost + c_mat[prev][origin]
-            f_risk = cum_risk + er_mat[prev][origin]
-            f_time = (curr_t + t_mat[prev][origin]) - ctx.start_time
-            if enforce_tw and (curr_t + t_mat[prev][origin]) > tw_ends[origin] + tw_eps:
-                win_viol += 1
+            f_cost = cum_cost + c_mat[prev][end_node]
+            if end_node != origin:
+                f_risk = cum_risk + risks[end_node] * step + er_mat[prev][end_node]
+                arr = curr_t + t_mat[prev][end_node]
+                if enforce_tw:
+                    arr = max(arr, tw_starts[end_node])
+                    if arr > tw_ends[end_node] + tw_eps:
+                        win_viol += 1
+                f_time = (arr + svcs[end_node]) - ctx.start_time
+            else:
+                f_risk = cum_risk + er_mat[prev][end_node]
+                f_time = (curr_t + t_mat[prev][end_node]) - ctx.start_time
+                if enforce_tw and (curr_t + t_mat[prev][end_node]) > tw_ends[end_node] + tw_eps:
+                    win_viol += 1
 
             b_exc = max(0.0, f_cost - max_budget) if max_budget is not None else 0.0
             r_exc = max(0.0, f_risk - max_risk) if max_risk is not None else 0.0
@@ -276,9 +309,10 @@ def solve_brute_force(ctx: GraphContext, override_weights: Optional[Weights] = N
 def solve_nearest_neighbor(ctx: GraphContext, override_weights: Optional[Weights] = None) -> RouteSolution:
     t0 = time.perf_counter()
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
     stops = ctx.service_indices
     blk_pen = ctx.solver_settings.blocked_hop_penalty
-    unvisited = [i for i in stops if i != origin]
+    unvisited = [i for i in stops if i != origin and i != end_node]
     path = [origin]
     curr = origin
 
@@ -294,7 +328,7 @@ def solve_nearest_neighbor(ctx: GraphContext, override_weights: Optional[Weights
         path.append(nxt)
         curr = nxt
 
-    path.append(origin)
+    path.append(end_node)
     return _build_solution(
         ctx,
         "nearest_neighbor",
@@ -362,8 +396,13 @@ def solve_prims_mst(ctx: GraphContext, override_weights: Optional[Weights] = Non
             if nxt not in seen:
                 dfs(nxt)
 
+    end_node = _tour_end(ctx)
     dfs(origin)
-    preorder.append(origin)
+    if end_node != origin:
+        preorder = [n for n in preorder if n != end_node]
+        preorder.append(end_node)
+    else:
+        preorder.append(origin)
     return _build_solution(
         ctx,
         "prims_mst",
@@ -393,7 +432,8 @@ def solve_greedy(ctx: GraphContext, override_weights: Optional[Weights] = None) 
     dw /= norm
 
     origin = ctx.origin_idx
-    unvisited = [i for i in ctx.service_indices if i != origin]
+    end_node = _tour_end(ctx)
+    unvisited = [i for i in ctx.service_indices if i != origin and i != end_node]
     path = [origin]
     curr = origin
 
@@ -414,7 +454,7 @@ def solve_greedy(ctx: GraphContext, override_weights: Optional[Weights] = None) 
         path.append(nxt)
         curr = nxt
 
-    path.append(origin)
+    path.append(end_node)
     return _build_solution(
         ctx,
         "greedy",
@@ -435,12 +475,13 @@ def solve_simulated_annealing(
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
     weights = ctx.resolve_weights(override_weights)
     tables = _precompute_fast_tables(ctx)
 
     seed = ctx.constraints.seed if ctx.constraints.seed is not None else s_cfg.sa_seed
     rng = random.Random(seed)
-    curr_perm = [i for i in ctx.service_indices if i != origin]
+    curr_perm = [i for i in ctx.service_indices if i != origin and i != end_node]
     m = len(curr_perm)
 
     if not fast_mode and ctx.constraints.warm_start and 3 <= m <= s_cfg.sa_warm_start_max_stops:
@@ -449,7 +490,7 @@ def solve_simulated_annealing(
 
     best_perm = curr_perm.copy()
     if m >= 2:
-        curr_score = _fast_tour_score(curr_perm, origin, tables, ctx, weights)
+        curr_score = _fast_tour_score(curr_perm, origin, tables, ctx, weights, end_node=end_node)
         best_score = curr_score
         temp = s_cfg.sa_initial_temp
         cooling = s_cfg.sa_cooling_rate
@@ -476,7 +517,7 @@ def solve_simulated_annealing(
             else:
                 curr_perm[i], curr_perm[j] = curr_perm[j], curr_perm[i]
 
-            new_score = _fast_tour_score(curr_perm, origin, tables, ctx, weights)
+            new_score = _fast_tour_score(curr_perm, origin, tables, ctx, weights, end_node=end_node)
             delta = new_score - curr_score
             denom = max(s_cfg.time_window_eps, temp * s_cfg.sa_temp_scale)
 
@@ -486,7 +527,7 @@ def solve_simulated_annealing(
                     best_score = curr_score
                     best_perm = curr_perm.copy()
                     if progress_callback is not None:
-                        progress_callback(step_idx, best_score, [origin, *best_perm, origin])
+                        progress_callback(step_idx, best_score, [origin, *best_perm, end_node])
             else:
                 if use_two_opt:
                     curr_perm[a : b + 1] = reversed(curr_perm[a : b + 1])
@@ -499,7 +540,7 @@ def solve_simulated_annealing(
             for a in range(m - 1):
                 for b in range(a + 1, m):
                     best_perm[a], best_perm[b] = best_perm[b], best_perm[a]
-                    cand_score = _fast_tour_score(best_perm, origin, tables, ctx, weights)
+                    cand_score = _fast_tour_score(best_perm, origin, tables, ctx, weights, end_node=end_node)
                     if cand_score < best_score - s_cfg.eps:
                         best_score = cand_score
                         improved = True
@@ -512,7 +553,7 @@ def solve_simulated_annealing(
         ctx,
         "simulated_annealing",
         "Simulated Annealing + 2-Opt",
-        [origin, *best_perm, origin],
+        [origin, *best_perm, end_node],
         (time.perf_counter() - t0) * 1000.0,
         override_weights=weights,
     )
@@ -522,12 +563,20 @@ def solve_cheapest_insertion(ctx: GraphContext, override_weights: Optional[Weigh
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
     weights = ctx.resolve_weights(override_weights)
     tables = _precompute_fast_tables(ctx)
 
-    unvisited = [i for i in ctx.service_indices if i != origin]
+    unvisited = [i for i in ctx.service_indices if i != origin and i != end_node]
     if not unvisited:
-        return _build_solution(ctx, "cheapest_insertion", "Cheapest Insertion TSP", [origin], 0.0)
+        return _build_solution(
+            ctx,
+            "cheapest_insertion",
+            "Cheapest Insertion TSP",
+            [origin, end_node],
+            0.0,
+            override_weights=weights,
+        )
 
     furthest = max(unvisited, key=lambda idx: ctx.get_tour_edge(origin, idx).distance)
     tour = [furthest]
@@ -544,10 +593,12 @@ def solve_cheapest_insertion(ctx: GraphContext, override_weights: Optional[Weigh
         for cand in unvisited:
             for pos in range(len(tour) + 1):
                 if use_exact:
-                    score = _fast_tour_score(tour[:pos] + [cand] + tour[pos:], origin, tables, ctx, weights)
+                    score = _fast_tour_score(
+                        tour[:pos] + [cand] + tour[pos:], origin, tables, ctx, weights, end_node=end_node
+                    )
                 else:
                     prev_n = origin if pos == 0 else tour[pos - 1]
-                    next_n = origin if pos == len(tour) else tour[pos]
+                    next_n = end_node if pos == len(tour) else tour[pos]
                     if blk_mat[prev_n][cand] or blk_mat[cand][next_n]:
                         score = s_cfg.blocked_hop_penalty
                     else:
@@ -567,7 +618,7 @@ def solve_cheapest_insertion(ctx: GraphContext, override_weights: Optional[Weigh
         ctx,
         "cheapest_insertion",
         "Cheapest Insertion TSP",
-        [origin, *tour, origin],
+        [origin, *tour, end_node],
         (time.perf_counter() - t0) * 1000.0,
         override_weights=weights,
     )
@@ -576,9 +627,10 @@ def solve_cheapest_insertion(ctx: GraphContext, override_weights: Optional[Weigh
 def solve_edf_scheduler(ctx: GraphContext, override_weights: Optional[Weights] = None) -> RouteSolution:
     t0 = time.perf_counter()
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
     weights = ctx.resolve_weights(override_weights)
     others = sorted(
-        (i for i in ctx.service_indices if i != origin),
+        (i for i in ctx.service_indices if i != origin and i != end_node),
         key=lambda idx: (
             ctx.nodes[idx].tw_end,
             ctx.nodes[idx].tw_start,
@@ -589,7 +641,7 @@ def solve_edf_scheduler(ctx: GraphContext, override_weights: Optional[Weights] =
         ctx,
         "edf_scheduler",
         "Earliest Deadline First (EDF)",
-        [origin, *others, origin],
+        [origin, *others, end_node],
         (time.perf_counter() - t0) * 1000.0,
         override_weights=weights,
     )
@@ -599,9 +651,10 @@ def solve_genetic(ctx: GraphContext, override_weights: Optional[Weights] = None)
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
     origin = ctx.origin_idx
+    end_node = _tour_end(ctx)
     weights = ctx.resolve_weights(override_weights)
     tables = _precompute_fast_tables(ctx)
-    base_perm = [i for i in ctx.service_indices if i != origin]
+    base_perm = [i for i in ctx.service_indices if i != origin and i != end_node]
     m = len(base_perm)
 
     if m < 3:
@@ -609,7 +662,7 @@ def solve_genetic(ctx: GraphContext, override_weights: Optional[Weights] = None)
             ctx,
             "genetic",
             "Genetic Algorithm (OX1)",
-            [origin, *base_perm, origin],
+            [origin, *base_perm, end_node],
             (time.perf_counter() - t0) * 1000.0,
             override_weights=weights,
         )
@@ -639,11 +692,11 @@ def solve_genetic(ctx: GraphContext, override_weights: Optional[Weights] = None)
         return [g if g != -1 else next(fill) for g in child]
 
     best_perm = population[0]
-    best_score = _fast_tour_score(best_perm, origin, tables, ctx, weights)
+    best_score = _fast_tour_score(best_perm, origin, tables, ctx, weights, end_node=end_node)
 
     for _ in range(s_cfg.ga_generations):
         scored = sorted(
-            ((_fast_tour_score(ind, origin, tables, ctx, weights), ind) for ind in population),
+            ((_fast_tour_score(ind, origin, tables, ctx, weights, end_node=end_node), ind) for ind in population),
             key=lambda x: x[0],
         )
         if scored[0][0] < best_score:
@@ -667,7 +720,7 @@ def solve_genetic(ctx: GraphContext, override_weights: Optional[Weights] = None)
         ctx,
         "genetic",
         "Genetic Algorithm (OX1)",
-        [origin, *best_perm, origin],
+        [origin, *best_perm, end_node],
         (time.perf_counter() - t0) * 1000.0,
         override_weights=weights,
     )

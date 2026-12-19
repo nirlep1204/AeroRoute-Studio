@@ -135,7 +135,7 @@
       gap: 7px;
     }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .fleet-row { display: grid; grid-template-columns: 1fr 1fr 68px auto; gap: 5px; align-items: end; }
+    .fleet-row { display: grid; grid-template-columns: 1fr 1fr 1fr 48px auto; gap: 4px; align-items: end; }
     .chk { display: flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text); margin: 0; }
     .chk input { width: auto; margin: 0; }
     .slider-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 1px; }
@@ -247,6 +247,25 @@
       color: #fff;
       border-color: var(--accent);
     }
+    .veh-btn.idle {
+      border-style: dashed;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+    .veh-btn.idle.selected {
+      background: #475569;
+      color: #fff;
+      border-color: #475569;
+      opacity: 1;
+    }
+    .veh-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
 
     .trace-bar {
       padding: 6px 10px;
@@ -295,6 +314,7 @@
           <div id="scenarioMeta" class="meta-pills"></div>
         </div>
 
+        <div id="sharedPlannerControls" style="display:flex; flex-direction:column; gap:9px;">
         <div class="section-box">
           <div>
             <label for="modeSelect">Dispatch Mode</label>
@@ -316,13 +336,19 @@
         </div>
 
         <div class="section-box">
-          <div>
-            <label for="numVehicles">Total Vehicles</label>
-            <input id="numVehicles" type="number" min="1" max="20" value="1" />
+          <div class="row-2">
+            <div>
+              <label for="numVehicles">Total Vehicles</label>
+              <input id="numVehicles" type="number" min="1" max="20" value="1" />
+            </div>
+            <div>
+              <label for="fuelPrice">Fuel Price (/L)</label>
+              <input id="fuelPrice" type="number" min="0.1" step="5" value="100" />
+            </div>
           </div>
           <div>
             <div class="slider-row">
-              <label style="margin:0;">Vehicle Groups (Capacity &amp; Avg Speed)</label>
+              <label style="margin:0;">Vehicle Groups (Cap · km/h · km/L)</label>
               <span id="capAllocStatus" class="pill ok">1 / 1</span>
             </div>
             <div id="capacityGroups" style="display:flex; flex-direction:column; gap:6px; margin-top:4px;"></div>
@@ -332,10 +358,10 @@
 
         <div class="section-box">
           <div>
-            <label for="maxRoadSpeed">All Roads Max Speed Limit</label>
+            <label for="maxRoadSpeed">All Roads Max Speed Limit (km/h)</label>
             <input id="maxRoadSpeed" type="number" min="1" step="5" placeholder="Use per-road limits" />
           </div>
-          <label class="chk"><input id="chkUniformSpeed" type="checkbox" /> Same Max Speed Limit For All Roads</label>
+          <label class="chk"><input id="chkUniformSpeed" type="checkbox" /> Same Max Speed Limit For All Roads (km/h)</label>
         </div>
 
         <div class="section-box">
@@ -363,6 +389,7 @@
           <button id="btnRun" class="primary" type="button">Run Comparison</button>
           <button id="btnResetBlocked" type="button">Reopen Closed Roads (<span id="blockedCount">0</span>)</button>
         </div>
+        </div>
       </div>
 
       <!-- Custom Map Builder Controls -->
@@ -380,6 +407,16 @@
               <option value="connect_road">Connect Road (2 Points)</option>
               <option value="delete_item">Delete Point or Road</option>
             </select>
+          </div>
+          <div class="row-2">
+            <div>
+              <label for="bOriginSelect">Depot Point</label>
+              <select id="bOriginSelect"></select>
+            </div>
+            <div>
+              <label for="bDestSelect">Dest Point (Optional)</label>
+              <select id="bDestSelect"></select>
+            </div>
           </div>
         </div>
 
@@ -407,6 +444,7 @@
             <button id="btnSetSelectedOrigin" type="button">Mark Depot</button>
             <button id="btnSetSelectedDest" type="button">Mark Dest</button>
           </div>
+          <button id="btnClearDest" type="button">No Dest (Return to Depot)</button>
           <button id="btnDeleteSelectedNode" class="danger" type="button">Delete Point</button>
         </div>
 
@@ -418,7 +456,7 @@
           </div>
           <div class="row-2">
             <div>
-              <label for="inspEdgeDist">Road Distance</label>
+              <label for="inspEdgeDist">Road Distance (km)</label>
               <input id="inspEdgeDist" type="number" min="0.1" step="0.5" />
             </div>
             <div style="display:flex; align-items:flex-end;">
@@ -426,7 +464,7 @@
             </div>
           </div>
           <div>
-            <label for="inspEdgeSpeed">Road Max Speed Limit</label>
+            <label for="inspEdgeSpeed">Road Max Speed Limit (km/h)</label>
             <input id="inspEdgeSpeed" type="number" min="1" step="5" />
           </div>
           <div class="row-2">
@@ -451,18 +489,20 @@
         <!-- Builder Global Max Speed (matches Route Planner) -->
         <div class="section-box">
           <div>
-            <label for="bAllMaxSpeed">All Roads Max Speed Limit</label>
+            <label for="bAllMaxSpeed">All Roads Max Speed Limit (km/h)</label>
             <input id="bAllMaxSpeed" type="number" min="1" step="5" value="40" />
           </div>
-          <label class="chk"><input id="bUniformMaxSpeed" type="checkbox" /> Same Max Speed Limit For All Roads</label>
+          <label class="chk"><input id="bUniformMaxSpeed" type="checkbox" /> Same Max Speed Limit For All Roads (km/h)</label>
           <button id="btnApplyAllMaxSpeed" type="button">Apply Max Limit To All Roads</button>
         </div>
 
         <div class="section-box">
-          <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run in Planner</button>
-          <button id="btnRunBuilderPreview" type="button">Run in Route Planner</button>
+          <button id="btnSaveAndRun" class="primary" type="button">Save Map &amp; Run Comparison</button>
           <button id="btnBlankMap" type="button">Clear Map (Start Empty)</button>
         </div>
+
+        <!-- Live Route Planner Options mounted here while in Custom Map Builder -->
+        <div id="builderPlannerSlot" style="display:flex; flex-direction:column; gap:9px;"></div>
       </div>
 
       <p id="statusNote" class="hint"></p>
@@ -507,8 +547,9 @@
                 <th>#</th>
                 <th>Algorithm</th>
                 <th>Guarantee</th>
-                <th>Distance</th>
-                <th>Time</th>
+                <th>Vehicles / Split</th>
+                <th>Distance (km)</th>
+                <th>Time (hr)</th>
                 <th>Cost</th>
                 <th>Risk</th>
                 <th>Performance / Status</th>
@@ -523,6 +564,6 @@
     </main>
   </div>
 
-  <script type="module" src="/static/js/main.js"></script>
+  <script type="module" src="/static/js/main.js?v=5"></script>
 </body>
 </html>

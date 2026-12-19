@@ -18,6 +18,7 @@ def _edge_weight(
     weights: Weights,
     curr_time: Optional[float] = None,
     prev_u: Optional[int] = None,
+    use_lower_bound_time: bool = False,
 ) -> Tuple[float, float]:
     """Compute scalarized normalized edge weight and travel time for u -> v."""
     edge = ctx.get_edge(u, v)
@@ -30,7 +31,12 @@ def _edge_weight(
     nw_c, nw_t, nw_r = ctx.normalized_weights(weights)
     node = ctx.nodes[v]
     node_risk = node.risk * max(1, step_idx) if v != ctx.origin_idx else 0.0
-    leg_time = ctx.get_edge_travel_time(u, v, curr_time) + turn_pen
+    if use_lower_bound_time and ctx.use_time_dependent:
+        # Global lower-bound travel time across all 24h speed profiles (max multiplier = 1.05)
+        max_spd = max(0.1, edge.base_speed * 1.05 / max(0.1, edge.traffic_factor))
+        leg_time = (edge.distance / max_spd) + turn_pen
+    else:
+        leg_time = ctx.get_edge_travel_time(u, v, curr_time) + turn_pen
 
     score = (
         nw_c * (edge.cost / ctx.ref_cost)
@@ -179,14 +185,15 @@ def _best_first_search(
 
 def _admissible_heuristic(ctx: GraphContext, weights: Weights, epsilon: float = 1.0) -> Callable[[int], float]:
     nw_c, nw_t, _ = ctx.normalized_weights(weights)
-    tie_w = ctx.solver_settings.dist_tie_weight
     goal = ctx.dest_idx
+    if ctx.has_custom_short_edges or (nw_c <= 0.0 and nw_t <= 0.0):
+        return lambda _: 0.0
 
     def heuristic(u: int) -> float:
-        d = ctx.dist_matrix[u][goal]
+        d = ctx.geom_dist_matrix[u][goal] if u < ctx.n and goal < ctx.n else 0.0
         min_cost = (d * ctx.cost_per_dist * ctx.min_cost_mult) / ctx.ref_cost
         min_time = (d / max(0.1, ctx.max_effective_speed)) / ctx.ref_time
-        return epsilon * (nw_c * min_cost + nw_t * min_time + tie_w * (d / ctx.ref_dist))
+        return epsilon * (nw_c * min_cost + nw_t * min_time)
 
     return heuristic
 
@@ -283,28 +290,63 @@ def solve_bellman_ford(ctx: GraphContext, override_weights: Optional[Weights] = 
     t0 = time.perf_counter()
     weights = ctx.resolve_weights(override_weights)
     start, goal = ctx.origin_idx, ctx.dest_idx
+    if ctx.n == 0:
+        return _finalize_path_solution(ctx, "bellman_ford", "Bellman-Ford Relaxation", [], weights, 0.0, [], [])
+
     dist = [float("inf")] * ctx.n
     parent: List[Optional[int]] = [None] * ctx.n
     steps = [0] * ctx.n
     dist[start] = 0.0
     visited_order: List[str] = [ctx.nodes[start].id]
+    visited_set: Set[str] = {ctx.nodes[start].id}
 
-    for _ in range(ctx.n - 1):
+    for _ in range(max(0, ctx.n - 1)):
         updated = False
         for u in range(ctx.n):
             if dist[u] == float("inf"):
                 continue
             for v in ctx.adj[u]:
                 w, _ = _edge_weight(ctx, u, v, steps[u] + 1, weights)
-                if dist[u] + w < dist[v]:
+                if dist[u] + w < dist[v] - ctx.solver_settings.eps:
                     dist[v] = dist[u] + w
                     parent[v] = u
                     steps[v] = steps[u] + 1
                     updated = True
-                    if ctx.nodes[v].id not in visited_order:
-                        visited_order.append(ctx.nodes[v].id)
+                    vid = ctx.nodes[v].id
+                    if vid not in visited_set:
+                        visited_set.add(vid)
+                        visited_order.append(vid)
         if not updated:
             break
+
+    # Detect negative-weight cycle reachable from start
+    neg_cycle = False
+    for u in range(ctx.n):
+        if dist[u] == float("inf"):
+            continue
+        for v in ctx.adj[u]:
+            w, _ = _edge_weight(ctx, u, v, steps[u] + 1, weights)
+            if dist[u] + w < dist[v] - ctx.solver_settings.eps:
+                neg_cycle = True
+                break
+        if neg_cycle:
+            break
+
+    if neg_cycle:
+        sol = _finalize_path_solution(
+            ctx,
+            "bellman_ford",
+            "Bellman-Ford Relaxation",
+            [start],
+            weights,
+            (time.perf_counter() - t0) * 1000.0,
+            visited_order,
+            [],
+            theoretical_bound="Exact Optimal (Negative Cycle Guarded)",
+        )
+        sol.is_feasible = False
+        sol.violations = ["Negative-weight cycle detected reachable from origin"]
+        return sol
 
     parent_dict = {i: parent[i] for i in range(ctx.n) if dist[i] < float("inf")}
     path_indices = _reconstruct_path(parent_dict, start, goal)
@@ -317,6 +359,7 @@ def solve_bellman_ford(ctx: GraphContext, override_weights: Optional[Weights] = 
         (time.perf_counter() - t0) * 1000.0,
         visited_order,
         [],
+        theoretical_bound="Exact Optimal (Static)",
     )
 
 
@@ -349,7 +392,7 @@ def solve_bidirectional_search(ctx: GraphContext, override_weights: Optional[Wei
     best_mu = float("inf")
     meet_node = -1
 
-    while f_pq and b_pq and f_pq[0][0] + b_pq[0][0] < best_mu:
+    while f_pq and b_pq and f_pq[0][0] + b_pq[0][0] < best_mu - ctx.solver_settings.eps:
         expand_forward = len(f_vis) <= len(b_vis)
         pq = f_pq if expand_forward else b_pq
         vis = f_vis if expand_forward else b_vis
@@ -365,7 +408,7 @@ def solve_bidirectional_search(ctx: GraphContext, override_weights: Optional[Wei
         visited_order.append(ctx.nodes[u].id)
         for v in nbrs[u]:
             src_u, dst_v = (u, v) if expand_forward else (v, u)
-            w, _ = _edge_weight(ctx, src_u, dst_v, len(vis), weights)
+            w, _ = _edge_weight(ctx, src_u, dst_v, 1, weights)
             if d + w < own_d.get(v, float("inf")):
                 own_d[v] = d + w
                 own_p[v] = u
@@ -572,8 +615,9 @@ def _dijkstra_potentials(
     src: int,
     weights: Weights,
     reverse: bool = False,
+    use_lower_bound_time: bool = True,
 ) -> Dict[int, float]:
-    """Compute scalar shortest-path potentials from/to src for ALT & NAMOA* lower bounds."""
+    """Compute scalar shortest-path lower-bound potentials from/to src for ALT & NAMOA*."""
     dist: Dict[int, float] = {src: 0.0}
     pq: List[Tuple[float, int]] = [(0.0, src)]
     nbrs = ctx.rev_adj if reverse else ctx.adj
@@ -584,7 +628,7 @@ def _dijkstra_potentials(
             continue
         for v in nbrs[u]:
             a, b = (v, u) if reverse else (u, v)
-            w, _ = _edge_weight(ctx, a, b, 1, weights)
+            w, _ = _edge_weight(ctx, a, b, 1, weights, use_lower_bound_time=use_lower_bound_time)
             if w == float("inf"):
                 continue
             nd = d + w
@@ -879,35 +923,46 @@ def solve_yens_k_shortest(
     weights = ctx.resolve_weights(override_weights)
     eps = ctx.solver_settings.eps
 
-    def spur_dijkstra(src: int, banned_nodes: Set[int], banned_edges: Set[Tuple[int, int]]) -> List[int]:
-        dist = {src: 0.0}
-        parent: Dict[int, Optional[int]] = {src: None}
-        pq: List[Tuple[float, int, int]] = [(0.0, src, 0)]
+    def spur_dijkstra(
+        src: int,
+        init_prev: Optional[int],
+        base_steps: int,
+        banned_nodes: Set[int],
+        banned_edges: Set[Tuple[int, int]],
+    ) -> List[int]:
+        init_st: State = (init_prev if (ctx.constraints.prohibit_uturns or ctx.constraints.left_turn_penalty > 0) else None, src)
+        dist: Dict[State, float] = {init_st: 0.0}
+        parent: Dict[State, Optional[State]] = {init_st: None}
+        pq: List[Tuple[float, State, int]] = [(0.0, init_st, base_steps)]
+        goal_st: Optional[State] = None
         while pq:
-            d, u, stp = heapq.heappop(pq)
+            d, st, stp = heapq.heappop(pq)
+            prev_u, u = st
             if u == goal:
+                goal_st = st
                 break
-            if d > dist.get(u, float("inf")) + eps:
+            if d > dist.get(st, float("inf")) + eps:
                 continue
             for v in ctx.adj[u]:
                 if v in banned_nodes or (u, v) in banned_edges:
                     continue
-                w, _ = _edge_weight(ctx, u, v, stp + 1, weights)
+                w, _ = _edge_weight(ctx, u, v, stp + 1, weights, prev_u=prev_u)
                 if w == float("inf"):
                     continue
+                nxt_st: State = (u if (ctx.constraints.prohibit_uturns or ctx.constraints.left_turn_penalty > 0) else None, v)
                 nd = d + w
-                if nd < dist.get(v, float("inf")):
-                    dist[v] = nd
-                    parent[v] = u
-                    heapq.heappush(pq, (nd, v, stp + 1))
-        return _reconstruct_path(parent, src, goal) if goal in parent else []
+                if nd < dist.get(nxt_st, float("inf")):
+                    dist[nxt_st] = nd
+                    parent[nxt_st] = st
+                    heapq.heappush(pq, (nd, nxt_st, stp + 1))
+        return _reconstruct_states(parent, goal_st, src) if goal_st is not None else []
 
-    p0 = spur_dijkstra(start, set(), set())
-    if not p0:
+    p0 = spur_dijkstra(start, None, 0, set(), set())
+    if not p0 or p0[-1] != goal:
         return []
 
     a_paths: List[List[int]] = [p0]
-    b_heap: List[Tuple[float, List[int]]] = []
+    b_heap: List[Tuple[int, float, List[int]]] = []
     seen_candidates: Set[Tuple[int, ...]] = {tuple(p0)}
 
     for _ in range(max(1, k) - 1):
@@ -915,19 +970,21 @@ def solve_yens_k_shortest(
         for i in range(len(prev) - 1):
             spur_node = prev[i]
             root_path = prev[: i + 1]
+            init_prev = root_path[-2] if len(root_path) >= 2 else None
             banned_edges = {(p[i], p[i + 1]) for p in a_paths if len(p) > i and p[: i + 1] == root_path}
-            spur_path = spur_dijkstra(spur_node, set(root_path[:-1]), banned_edges)
+            spur_path = spur_dijkstra(spur_node, init_prev, i, set(root_path[:-1]), banned_edges)
             if spur_path and spur_path[-1] == goal:
                 total_path = root_path[:-1] + spur_path
                 tkey = tuple(total_path)
                 if tkey not in seen_candidates:
                     seen_candidates.add(tkey)
                     ev = ctx.evaluate_path(total_path, mode="point_to_point", override_weights=weights)
-                    heapq.heappush(b_heap, (ev["objective_score"], total_path))
+                    infeas_flag = 0 if ev["is_feasible"] else 1
+                    heapq.heappush(b_heap, (infeas_flag, ev["objective_score"], total_path))
 
         if not b_heap:
             break
-        _, next_path = heapq.heappop(b_heap)
+        _, _, next_path = heapq.heappop(b_heap)
         a_paths.append(next_path)
 
     labels = ["Route A (Primary)", "Route B (Alternative)", "Route C (Contingency)", "Route D"]

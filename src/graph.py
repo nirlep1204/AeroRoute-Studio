@@ -65,7 +65,7 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2.0 * r_km * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
-@dataclass
+@dataclass(slots=True)
 class EdgeMetrics:
     distance: float
     travel_time: float
@@ -95,7 +95,17 @@ class GraphContext:
         self.id_to_idx: Dict[str, int] = {node.id: i for i, node in enumerate(self.nodes)}
 
         self.speed = constraints.vehicle_speed or scenario.vehicle_speed
-        self.cost_per_dist = constraints.cost_per_distance or scenario.cost_per_distance
+        base_cpd = constraints.cost_per_distance or scenario.cost_per_distance
+        if constraints.num_vehicles <= 1 and constraints.vehicle_mileages and constraints.vehicle_mileages[0] > 0:
+            fuel_p = (
+                constraints.fuel_price_per_liter
+                if (constraints.fuel_price_per_liter is not None and constraints.fuel_price_per_liter > 0)
+                else base_cpd * 10.0
+            )
+            self.cost_per_dist = fuel_p / constraints.vehicle_mileages[0]
+        else:
+            self.cost_per_dist = base_cpd
+        self.base_cost_per_dist = base_cpd
         self.capacity = constraints.vehicle_capacity or scenario.vehicle_capacity
         self.start_time = (
             constraints.start_time if constraints.start_time is not None else scenario.start_time
@@ -107,15 +117,25 @@ class GraphContext:
         )
 
         self.origin_id = constraints.origin_id or scenario.origin_id
-        self.destination_id = constraints.destination_id or scenario.destination_id
-
         if self.origin_id not in self.id_to_idx and self.nodes:
             self.origin_id = self.nodes[0].id
-        if self.destination_id not in self.id_to_idx and self.nodes:
-            self.destination_id = self.nodes[-1].id
+
+        if constraints.destination_id is not None:
+            if constraints.destination_id == "" or constraints.destination_id == self.origin_id:
+                self.destination_id = self.origin_id
+            elif constraints.destination_id in self.id_to_idx:
+                self.destination_id = constraints.destination_id
+            else:
+                self.destination_id = self.origin_id
+        else:
+            if scenario.destination_id and scenario.destination_id in self.id_to_idx:
+                self.destination_id = scenario.destination_id
+            else:
+                self.destination_id = self.origin_id
 
         self.origin_idx = self.id_to_idx.get(self.origin_id, 0)
-        self.dest_idx = self.id_to_idx.get(self.destination_id, 0)
+        self.dest_idx = self.id_to_idx.get(self.destination_id, self.origin_idx)
+        self.has_fixed_dest = (self.dest_idx != self.origin_idx)
 
         self.blocked_pairs: Set[Tuple[int, int]] = set()
         for pair in constraints.blocked_edges:
@@ -125,8 +145,8 @@ class GraphContext:
                 self.blocked_pairs.add((v, u))
 
         self.explicit_edges: Dict[Tuple[int, int], Edge] = {}
-        self.is_sparse_graph = len(scenario.edges) > 0 and (
-            not scenario.allow_implicit_edges or constraints.mode == "point_to_point"
+        self.is_sparse_graph = (not scenario.allow_implicit_edges) or (
+            len(scenario.edges) > 0 and constraints.mode == "point_to_point"
         )
         for edge in scenario.edges:
             if edge.source in self.id_to_idx and edge.target in self.id_to_idx:
@@ -140,6 +160,8 @@ class GraphContext:
                         self.blocked_pairs.add((v, u))
 
         self.dist_matrix: List[List[float]] = [[0.0] * self.n for _ in range(self.n)]
+        self.geom_dist_matrix: List[List[float]] = [[0.0] * self.n for _ in range(self.n)]
+        self.has_custom_short_edges: bool = False
         self.adj: Dict[int, List[int]] = {i: [] for i in range(self.n)}
         self.rev_adj: Dict[int, List[int]] = {i: [] for i in range(self.n)}
         self.edge_metrics: Dict[Tuple[int, int], EdgeMetrics] = {}
@@ -159,11 +181,13 @@ class GraphContext:
                     and lat2 is not None
                     and lon2 is not None
                 ):
-                    dist = _haversine_km(lat1, lon1, lat2, lon2)
+                    geom_dist = _haversine_km(lat1, lon1, lat2, lon2)
                 else:
                     dx = self.nodes[i].x - self.nodes[j].x
                     dy = self.nodes[i].y - self.nodes[j].y
-                    dist = math.hypot(dx, dy)
+                    geom_dist = math.hypot(dx, dy)
+                dist = geom_dist
+                self.geom_dist_matrix[i][j] = geom_dist
                 self.dist_matrix[i][j] = dist
 
                 if self.is_sparse_graph and (i, j) not in self.explicit_edges:
@@ -171,8 +195,10 @@ class GraphContext:
 
                 edge_obj = self.explicit_edges.get((i, j))
                 if edge_obj and edge_obj.distance is not None:
-                    dist = max(0.01, float(edge_obj.distance))
+                    dist = max(0.0, float(edge_obj.distance))
                     self.dist_matrix[i][j] = dist
+                    if dist < geom_dist - 1e-6:
+                        self.has_custom_short_edges = True
                 elif edge_obj and edge_obj.waypoints:
                     pts = [[self.nodes[i].x, self.nodes[i].y]]
                     pts.extend(
@@ -265,7 +291,11 @@ class GraphContext:
         # Metric Closure for Tour mode on sparse / city road networks
         self.use_metric_closure = self.is_sparse_graph and constraints.mode == "tour"
         self.service_indices: List[int] = [
-            i for i in range(self.n) if i == self.origin_idx or not self.nodes[i].transit_only
+            i
+            for i in range(self.n)
+            if i == self.origin_idx
+            or (self.has_fixed_dest and i == self.dest_idx)
+            or not self.nodes[i].transit_only
         ]
         if self.origin_idx in self.service_indices and self.service_indices[0] != self.origin_idx:
             self.service_indices.remove(self.origin_idx)
@@ -324,6 +354,36 @@ class GraphContext:
         if spds and 1 <= vehicle_id <= len(spds):
             return spds[vehicle_id - 1]
         return None
+
+    def get_vehicle_mileage(self, vehicle_id: int) -> Optional[float]:
+        """Return configured mileage (km/L) for vehicle_id (1-indexed), or None if unset."""
+        mils = self.constraints.vehicle_mileages
+        if mils and 1 <= vehicle_id <= len(mils) and mils[vehicle_id - 1] > 0:
+            return mils[vehicle_id - 1]
+        return None
+
+    def get_vehicle_cost_per_km(self, vehicle_id: int = 1) -> float:
+        """Return effective monetary cost per km for vehicle_id using mileage + fuel price if configured."""
+        mileage = self.get_vehicle_mileage(vehicle_id)
+        if mileage is not None and mileage > 0:
+            fuel_p = (
+                self.constraints.fuel_price_per_liter
+                if (self.constraints.fuel_price_per_liter is not None and self.constraints.fuel_price_per_liter > 0)
+                else self.base_cost_per_dist * 10.0
+            )
+            return fuel_p / mileage
+        return self.cost_per_dist
+
+    def get_edge_cost(
+        self,
+        u: int,
+        v: int,
+        vehicle_id: int = 1,
+        cost_per_km_override: Optional[float] = None,
+    ) -> float:
+        edge = self.get_edge(u, v)
+        eff_cpd = cost_per_km_override if cost_per_km_override is not None else self.get_vehicle_cost_per_km(vehicle_id)
+        return edge.cost * (eff_cpd / max(1e-9, self.cost_per_dist))
 
     def get_edge_travel_time(
         self,
@@ -385,6 +445,7 @@ class GraphContext:
         w_sum = max(1e-9, w_c + w_t + w_r)
         nw_c, nw_t, nw_r = w_c / w_sum, w_t / w_sum, w_r / w_sum
 
+        need_turn = self.constraints.prohibit_uturns or self.constraints.left_turn_penalty > 0.0
         for src in self.service_indices:
             dist_w: Dict[int, float] = {src: 0.0}
             parent: Dict[int, Optional[int]] = {src: None}
@@ -400,9 +461,12 @@ class GraphContext:
                     em = self.get_edge(u, v)
                     if em.blocked:
                         continue
-                    allowed, turn_pen = self.check_turn(parent.get(u), u, v)
-                    if not allowed:
-                        continue
+                    if need_turn:
+                        allowed, turn_pen = self.check_turn(parent.get(u), u, v)
+                        if not allowed:
+                            continue
+                    else:
+                        turn_pen = 0.0
                     step_w = (
                         nw_c * (em.cost / self.ref_cost)
                         + nw_t * ((em.travel_time + turn_pen) / self.ref_time)
@@ -505,6 +569,7 @@ class GraphContext:
         vehicle_id: int = 1,
         capacity_override: Optional[float] = None,
         speed_override: Optional[float] = None,
+        cost_per_km_override: Optional[float] = None,
     ) -> dict:
         if not path_indices:
             return {
@@ -580,10 +645,17 @@ class GraphContext:
             leg_time = self.get_edge_travel_time(
                 u, v, curr_time, vehicle_id=vehicle_id, speed_override=speed_override
             ) + turn_pen
+            leg_cost = self.get_edge_cost(
+                u, v, vehicle_id=vehicle_id, cost_per_km_override=cost_per_km_override
+            )
             cum_dist += edge.distance
-            cum_cost += edge.cost
+            cum_cost += leg_cost
 
-            is_final_return = mode == "tour" and step_idx == len(path_indices) - 1 and v == path_indices[0]
+            is_final_return = (
+                mode == "tour"
+                and step_idx == len(path_indices) - 1
+                and v == path_indices[0]
+            )
             should_serve = (
                 serve_mask[step_idx]
                 if serve_mask is not None
@@ -591,6 +663,8 @@ class GraphContext:
             )
             if mode == "point_to_point" and step_idx == len(path_indices) - 1 and serve_mask is None:
                 should_serve = True
+            if mode == "tour" and self.has_fixed_dest and step_idx == len(path_indices) - 1 and v == self.dest_idx and serve_mask is None:
+                should_serve = vehicle_id == 1
 
             if should_serve:
                 serve_step_counter += 1
@@ -652,7 +726,7 @@ class GraphContext:
                     cumulative_load=round(cum_load, 2),
                     leg_distance=round(edge.distance, 4),
                     leg_time=round(leg_time, 3),
-                    leg_cost=round(edge.cost, 2),
+                    leg_cost=round(leg_cost, 2),
                     stop_role="serve" if should_serve else "transit",
                     vehicle_id=vehicle_id,
                 )

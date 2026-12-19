@@ -263,6 +263,8 @@ export interface PlanningConstraints {
   num_vehicles?: number;
   vehicle_capacities?: Array<number>;
   vehicle_speeds?: Array<number>;
+  vehicle_mileages?: Array<number>;
+  fuel_price_per_liter?: number | null;
   depot_ids?: Array<string>;
   vehicle_shift_hours?: number | null;
   driver_break_after_hours?: number | null;
@@ -273,6 +275,8 @@ export interface PlanningConstraints {
   uniform_road_speed?: boolean;
   warm_start?: boolean;
   seed?: number | null;
+  strict_compatibility?: boolean;
+  fallback_on_incompatible?: boolean;
 }
 
 export interface ReliabilityCandidate {
@@ -329,6 +333,8 @@ export interface RouteSolution {
   theoretical_bound?: string | null;
   vehicle_routes?: Array<VehicleRoute>;
   explanation?: string | null;
+  optimality_status?: "optimal" | "pareto_optimal" | "approximate" | "feasible" | "heuristic" | "infeasible";
+  capability_warnings?: Array<string>;
 }
 
 export interface ScalingBenchmarkPoint {
@@ -424,6 +430,7 @@ export interface VehicleRoute {
   total_load: number;
   capacity_limit?: number | null;
   avg_speed?: number | null;
+  mileage_km_per_l?: number | null;
   breaks_taken?: number;
   schedule?: Array<ScheduleStop>;
 }

@@ -51,6 +51,10 @@ def _resolve_depots(ctx: GraphContext) -> List[int]:
     return depots
 
 
+def _fixed_end(ctx: GraphContext) -> Optional[int]:
+    return ctx.dest_idx if ctx.has_fixed_dest else None
+
+
 def _assemble_fleet_solution(
     ctx: GraphContext,
     algorithm: str,
@@ -60,6 +64,7 @@ def _assemble_fleet_solution(
     theoretical_bound: Optional[str] = None,
     route_capacities: Optional[List[float]] = None,
     route_speeds: Optional[List[float]] = None,
+    route_vehicle_ids: Optional[List[int]] = None,
 ) -> RouteSolution:
     """Evaluate per-vehicle routes (expanding metric closure legs) into a unified RouteSolution."""
     vehicle_routes: List[VehicleRoute] = []
@@ -75,20 +80,29 @@ def _assemble_fleet_solution(
     max_time = 0.0
     loads: List[float] = []
 
-    for v_num, (depot_idx, seq) in enumerate(raw_routes, start=1):
+    for idx_r, (depot_idx, seq) in enumerate(raw_routes):
         if len(seq) < 2:
             continue
+        v_num = (
+            route_vehicle_ids[idx_r]
+            if route_vehicle_ids and idx_r < len(route_vehicle_ids)
+            else idx_r + 1
+        )
         expanded, serve_mask = ctx.expand_tour_indices(seq)
+        if idx_r > 0 and ctx.has_fixed_dest and expanded and expanded[-1] == ctx.dest_idx:
+            serve_mask[-1] = False
         cap_ovr = (
-            route_capacities[v_num - 1]
-            if route_capacities and v_num - 1 < len(route_capacities)
+            route_capacities[idx_r]
+            if route_capacities and idx_r < len(route_capacities)
             else None
         )
         spd_ovr = (
-            route_speeds[v_num - 1]
-            if route_speeds and v_num - 1 < len(route_speeds)
+            route_speeds[idx_r]
+            if route_speeds and idx_r < len(route_speeds)
             else None
         )
+        mil_val = ctx.get_vehicle_mileage(v_num)
+        cpd_val = ctx.get_vehicle_cost_per_km(v_num)
         ev = ctx.evaluate_path(
             expanded,
             mode="tour",
@@ -96,6 +110,7 @@ def _assemble_fleet_solution(
             vehicle_id=v_num,
             capacity_override=cap_ovr,
             speed_override=spd_ovr,
+            cost_per_km_override=cpd_val,
         )
 
         tot_dist += ev["total_distance"]
@@ -120,6 +135,7 @@ def _assemble_fleet_solution(
                 total_load=ev["total_load"],
                 capacity_limit=cap_ovr if cap_ovr is not None else ctx.get_vehicle_capacity(v_num),
                 avg_speed=spd_ovr if spd_ovr is not None else ctx.get_vehicle_speed(v_num),
+                mileage_km_per_l=mil_val,
                 breaks_taken=ev.get("breaks_taken", 0),
                 schedule=ev["schedule"],
             )
@@ -132,7 +148,15 @@ def _assemble_fleet_solution(
     if len(vehicle_routes) == 1:
         vr = vehicle_routes[0]
         expanded, serve_mask = ctx.expand_tour_indices(raw_routes[0][1])
-        ev = ctx.evaluate_path(expanded, mode="tour", serve_mask=serve_mask, vehicle_id=1)
+        ev = ctx.evaluate_path(
+            expanded,
+            mode="tour",
+            serve_mask=serve_mask,
+            vehicle_id=vr.vehicle_id,
+            capacity_override=vr.capacity_limit,
+            speed_override=vr.avg_speed,
+            cost_per_km_override=ctx.get_vehicle_cost_per_km(vr.vehicle_id),
+        )
         return RouteSolution(
             algorithm=algorithm,
             display_name=display_name,
@@ -187,15 +211,19 @@ def _assemble_fleet_solution(
 def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
     t0 = time.perf_counter()
     if not HAS_PYVRP:
-        return solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (Unavailable Fallback)")
+        fb = solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (Unavailable Fallback)")
+        fb.capability_warnings.append("PyVRP is not installed; explicitly fell back to Built-in Fleet Dispatch.")
+        return fb
 
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
-    clients = [i for i in ctx.service_indices if i not in depot_set]
+    fixed_end = _fixed_end(ctx)
+    excluded = set(depots) | ({fixed_end} if fixed_end is not None else set())
+    clients = [i for i in ctx.service_indices if i not in excluded]
 
     if not clients:
+        end_n = fixed_end if fixed_end is not None else depots[0]
         return _assemble_fleet_solution(
-            ctx, "pyvrp", "PyVRP (HGS-VRPTW)", [(depots[0], [depots[0]])], (time.perf_counter() - t0) * 1000.0
+            ctx, "pyvrp", "PyVRP (HGS-VRPTW)", [(depots[0], [depots[0], end_n])], (time.perf_counter() - t0) * 1000.0
         )
 
     scale = ctx.solver_settings.vrp_cost_scale
@@ -216,6 +244,15 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
         dep = m.add_depot(loc, tw_early=tw_e, tw_late=max(tw_e, tw_l), service_duration=int(round(n.service_time * scale)), name=n.id)
         loc_by_idx[d_idx] = loc
         depot_objs.append((d_idx, dep))
+
+    end_dep_obj = None
+    if fixed_end is not None and fixed_end not in loc_by_idx:
+        n = ctx.nodes[fixed_end]
+        loc = m.add_location(x=int(round(n.x * scale)), y=int(round(n.y * scale)))
+        tw_e = max(start_t_scaled, int(round(n.tw_start * scale))) if enforce_tw else 0
+        tw_l = int(round(n.tw_end * scale)) if enforce_tw else max_tw_default
+        end_dep_obj = m.add_depot(loc, tw_early=tw_e, tw_late=max(tw_e, tw_l), service_duration=int(round(n.service_time * scale)), name=n.id)
+        loc_by_idx[fixed_end] = loc
 
     for c_idx in clients:
         n = ctx.nodes[c_idx]
@@ -263,7 +300,7 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
             num_available=v_count,
             capacity=[cap_scaled],
             start_depot=dep_obj,
-            end_depot=dep_obj,
+            end_depot=end_dep_obj if end_dep_obj is not None else dep_obj,
             tw_early=start_t_scaled,
             tw_late=max_tw_default,
             shift_duration=shift_scaled,
@@ -272,7 +309,7 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
             name=f"veh_{d_idx}_{len(type_caps)}",
         )
 
-    all_nodes = depots + clients
+    all_nodes = list(dict.fromkeys(depots + ([fixed_end] if fixed_end is not None else []) + clients))
     for u in all_nodes:
         for v in all_nodes:
             if u == v:
@@ -290,14 +327,17 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
     route_spds: List[float] = []
     for rt in res.best.routes():
         dep_graph_idx = depots[rt.start_depot()]
+        end_graph_idx = fixed_end if fixed_end is not None else dep_graph_idx
         visits = [clients[act.idx] for act in rt if act.is_client()]
         if visits:
-            raw_routes.append((dep_graph_idx, [dep_graph_idx, *visits, dep_graph_idx]))
+            raw_routes.append((dep_graph_idx, [dep_graph_idx, *visits, end_graph_idx]))
             route_caps.append(type_caps[rt.vehicle_type()])
             route_spds.append(type_spds[rt.vehicle_type()])
 
     if not raw_routes:
-        return solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (HGS-VRPTW)")
+        fb = solve_fleet_dispatch(ctx, algorithm_id="pyvrp", display_name="PyVRP (No Solution Fallback)")
+        fb.capability_warnings.append("PyVRP produced no valid routes; explicitly fell back to Built-in Fleet Dispatch.")
+        return fb
 
     elapsed = (time.perf_counter() - t0) * 1000.0
     return _assemble_fleet_solution(
@@ -315,21 +355,26 @@ def solve_pyvrp(ctx: GraphContext, runtime_sec: float = 0.45) -> RouteSolution:
 def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
     t0 = time.perf_counter()
     if not HAS_ORTOOLS:
-        return solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (Unavailable Fallback)")
+        fb = solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (Unavailable Fallback)")
+        fb.capability_warnings.append("OR-Tools is not installed; explicitly fell back to Built-in Fleet Dispatch.")
+        return fb
 
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
+    fixed_end = _fixed_end(ctx)
+    depot_set = set(depots) | ({fixed_end} if fixed_end is not None else set())
     clients = [i for i in ctx.service_indices if i not in depot_set]
-    ordered = depots + clients
+    end_list = [fixed_end] if (fixed_end is not None and fixed_end not in depots) else []
+    ordered = depots + end_list + clients
     if not clients:
+        end_n = fixed_end if fixed_end is not None else depots[0]
         return _assemble_fleet_solution(
-            ctx, "ortools", "OR-Tools (VRPTW)", [(depots[0], [depots[0]])], (time.perf_counter() - t0) * 1000.0
+            ctx, "ortools", "OR-Tools (VRPTW)", [(depots[0], [depots[0], end_n])], (time.perf_counter() - t0) * 1000.0
         )
 
     graph_to_pos = {g_idx: pos for pos, g_idx in enumerate(ordered)}
     num_veh = max(1, ctx.constraints.num_vehicles)
     starts = [graph_to_pos[depots[k % len(depots)]] for k in range(num_veh)]
-    ends = list(starts)
+    ends = [graph_to_pos[fixed_end]] * num_veh if fixed_end is not None else list(starts)
 
     manager = pywrapcp.RoutingIndexManager(len(ordered), num_veh, starts, ends)
     routing = pywrapcp.RoutingModel(manager)
@@ -424,7 +469,9 @@ def solve_ortools(ctx: GraphContext, runtime_sec: float = 0.6) -> RouteSolution:
 
     solution = routing.SolveWithParameters(search_params)
     if solution is None:
-        return solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (VRPTW Fallback)")
+        fb = solve_fleet_dispatch(ctx, algorithm_id="ortools", display_name="OR-Tools (VRPTW Fallback)")
+        fb.capability_warnings.append("OR-Tools solver returned None; explicitly fell back to Built-in Fleet Dispatch.")
+        return fb
 
     raw_routes: List[Tuple[int, List[int]]] = []
     route_caps: List[float] = []
@@ -463,9 +510,16 @@ def solve_fleet_dispatch(
     """Built-in multi-vehicle, multi-depot dispatcher supporting load balancing, shifts & breaks."""
     t0 = time.perf_counter()
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
+    fixed_end = _fixed_end(ctx)
+    depot_set = set(depots) | ({fixed_end} if fixed_end is not None else set())
     clients = [i for i in ctx.service_indices if i not in depot_set]
     num_veh = max(1, ctx.constraints.num_vehicles)
+
+    if not clients:
+        end_n = fixed_end if fixed_end is not None else depots[0]
+        return _assemble_fleet_solution(
+            ctx, algorithm_id, display_name, [(depots[0], [depots[0], end_n])], (time.perf_counter() - t0) * 1000.0
+        )
 
     # Pair pickup-delivery nodes so both go to the same vehicle in order
     pd_delivery_for_pickup: Dict[int, int] = {}
@@ -508,13 +562,16 @@ def solve_fleet_dispatch(
     raw_routes: List[Tuple[int, List[int]]] = []
     route_caps: List[float] = []
     route_spds: List[float] = []
+    route_vids: List[int] = []
     for k, rt in enumerate(veh_routes):
         if len(rt) > 1:
             dep = rt[0]
-            raw_routes.append((dep, [*rt, dep]))
+            end_n = fixed_end if fixed_end is not None else dep
+            raw_routes.append((dep, [*rt, end_n]))
             route_caps.append(ctx.get_vehicle_capacity(k + 1))
             v_spd = ctx.get_vehicle_speed(k + 1)
             route_spds.append(v_spd if v_spd is not None else ctx.speed)
+            route_vids.append(k + 1)
 
     elapsed = (time.perf_counter() - t0) * 1000.0
     return _assemble_fleet_solution(
@@ -525,6 +582,7 @@ def solve_fleet_dispatch(
         elapsed,
         route_capacities=route_caps,
         route_speeds=route_spds,
+        route_vehicle_ids=route_vids,
     )
 
 
@@ -540,13 +598,18 @@ def _finalize_fleet_assignments(
     raw_routes: List[Tuple[int, List[int]]] = []
     route_caps: List[float] = []
     route_spds: List[float] = []
+    route_vids: List[int] = []
+    fixed_end = _fixed_end(ctx)
+    has_any = any(veh_routes)
     for k, stops in enumerate(veh_routes):
-        if stops:
+        if stops or (not has_any and k == 0 and fixed_end is not None):
             dep = depots[k % len(depots)]
-            raw_routes.append((dep, [dep, *stops, dep]))
+            end_n = fixed_end if fixed_end is not None else dep
+            raw_routes.append((dep, [dep, *stops, end_n]))
             route_caps.append(ctx.get_vehicle_capacity(k + 1))
             v_spd = ctx.get_vehicle_speed(k + 1)
             route_spds.append(v_spd if v_spd is not None else ctx.speed)
+            route_vids.append(k + 1)
     return _assemble_fleet_solution(
         ctx,
         algorithm_id,
@@ -556,6 +619,7 @@ def _finalize_fleet_assignments(
         theoretical_bound=theoretical_bound,
         route_capacities=route_caps,
         route_speeds=route_spds,
+        route_vehicle_ids=route_vids,
     )
 
 
@@ -563,10 +627,12 @@ def solve_clarke_wright(ctx: GraphContext) -> RouteSolution:
     """Clarke-Wright parallel savings VRP respecting per-vehicle capacities and speeds."""
     t0 = time.perf_counter()
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
+    fixed_end = _fixed_end(ctx)
+    depot_set = set(depots) | ({fixed_end} if fixed_end is not None else set())
     clients = [i for i in ctx.service_indices if i not in depot_set]
     num_veh = max(1, ctx.constraints.num_vehicles)
     origin = depots[0]
+    end_node = fixed_end if fixed_end is not None else origin
 
     if not clients:
         return _finalize_fleet_assignments(
@@ -583,7 +649,7 @@ def solve_clarke_wright(ctx: GraphContext) -> RouteSolution:
         return em.distance + (ctx.solver_settings.blocked_hop_penalty if em.blocked else 0.0)
 
     savings = [
-        (leg_cost(origin, u) + leg_cost(v, origin) - leg_cost(u, v), u, v)
+        (leg_cost(origin, u) + leg_cost(v, end_node) - leg_cost(u, v), u, v)
         for u in clients
         for v in clients
         if u != v
@@ -635,7 +701,8 @@ def solve_sweep_vrp(ctx: GraphContext) -> RouteSolution:
     """Polar angle Sweep clustering + nearest-neighbor intra-route ordering."""
     t0 = time.perf_counter()
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
+    fixed_end = _fixed_end(ctx)
+    depot_set = set(depots) | ({fixed_end} if fixed_end is not None else set())
     clients = [i for i in ctx.service_indices if i not in depot_set]
     num_veh = max(1, ctx.constraints.num_vehicles)
     origin_node = ctx.nodes[depots[0]]
@@ -693,7 +760,8 @@ def solve_fleet_sa(ctx: GraphContext) -> RouteSolution:
     t0 = time.perf_counter()
     s_cfg = ctx.solver_settings
     depots = _resolve_depots(ctx)
-    depot_set = set(depots)
+    fixed_end = _fixed_end(ctx)
+    depot_set = set(depots) | ({fixed_end} if fixed_end is not None else set())
     clients = [i for i in ctx.service_indices if i not in depot_set]
     num_veh = max(1, ctx.constraints.num_vehicles)
 
@@ -712,27 +780,30 @@ def solve_fleet_sa(ctx: GraphContext) -> RouteSolution:
     nw_c, nw_t, nw_r = ctx.normalized_weights()
     caps = [ctx.get_vehicle_capacity(k + 1) for k in range(num_veh)]
     spds = [ctx.get_vehicle_speed(k + 1) or ctx.speed for k in range(num_veh)]
+    cost_ratios = [ctx.get_vehicle_cost_per_km(k + 1) / max(1e-9, ctx.cost_per_dist) for k in range(num_veh)]
 
     def fast_score(state: List[List[int]]) -> float:
         tot_c, tot_r, max_t, penalty = 0.0, 0.0, 0.0, 0.0
         loads: List[float] = []
         for k, rt in enumerate(state):
             dep = depots[k % len(depots)]
+            end_n = fixed_end if fixed_end is not None else dep
             if not rt:
                 loads.append(0.0)
                 continue
-            seq = [dep, *rt, dep]
-            load_k = ctx.nodes[dep].demand + sum(ctx.nodes[n].demand for n in rt)
+            seq = [dep, *rt, end_n]
+            load_k = ctx.nodes[dep].demand + sum(ctx.nodes[n].demand for n in rt) + (ctx.nodes[end_n].demand if (end_n != dep and k == 0) else 0.0)
             loads.append(load_k)
             if ctx.constraints.enforce_capacity and load_k > caps[k]:
                 penalty += (load_k - caps[k]) * s_cfg.penalty_capacity_violation
             t_k = 0.0
             prev = seq[0]
+            c_ratio = cost_ratios[k]
             for step_i, nxt in enumerate(seq[1:], start=1):
                 em = ctx.get_tour_edge(prev, nxt)
                 if em.blocked:
                     penalty += s_cfg.penalty_blocked_edge
-                tot_c += em.cost
+                tot_c += em.cost * c_ratio
                 eff_spd = min(spds[k], em.base_speed)
                 t_k += (em.distance / max(0.1, eff_spd)) * em.traffic_factor + ctx.nodes[nxt].service_time
                 tot_r += em.edge_risk + (ctx.nodes[nxt].risk * step_i if nxt != dep else 0.0)

@@ -144,6 +144,7 @@ def run_dynamic_simulation(
                     )
 
         replan_flag = False
+        replan_blocked = False
         if newly_hit and v_id != dest_id:
             # Rebuild context from current position & current clock time and replan
             replan_constraints = work_constraints.model_copy(
@@ -151,13 +152,17 @@ def run_dynamic_simulation(
             )
             curr_ctx = GraphContext(work_scenario, replan_constraints, solver_settings)
             new_sol = solver_fn(curr_ctx)
-            if len(new_sol.path_ids) >= 2 and new_sol.path_ids != curr_path:
-                replans += 1
-                replan_flag = True
+            if new_sol.is_feasible and len(new_sol.path_ids) >= 2:
+                if new_sol.path_ids != curr_path:
+                    replans += 1
+                    replan_flag = True
                 curr_path = list(new_sol.path_ids)
                 notes.append(f"Replan triggered (#{replans}) via {' -> '.join(new_sol.path_names[:4])}.")
             else:
-                curr_path = list(new_sol.path_ids) if len(new_sol.path_ids) >= 2 else curr_path
+                # No feasible detour exists around newly blocked edges — halt safely instead of driving through obstacles
+                replan_blocked = True
+                curr_path = [v_id]
+                notes.append("Route blocked — no feasible detour to destination.")
 
         frames.append(
             DynamicTimelineFrame(
@@ -177,7 +182,7 @@ def run_dynamic_simulation(
                 cumulative_time_h=round(sim_hour - ctx.start_time, 3),
             )
         )
-        if v_id == dest_id:
+        if v_id == dest_id or replan_blocked:
             break
 
     return DynamicSimulationResponse(

@@ -65,7 +65,52 @@ _OSM_PRESETS: Dict[str, Dict[str, object]] = {
 }
 
 
+def _parse_osm_speed(raw_speed: object, road_type: str) -> float:
+    """Parse OSM maxspeed string/list/number into positive km/h with safe defaults."""
+    default = 55.0 if road_type == "highway" else (42.0 if road_type == "arterial" else 30.0)
+    if raw_speed is None:
+        return default
+    if isinstance(raw_speed, list) and raw_speed:
+        raw_speed = raw_speed[0]
+    if isinstance(raw_speed, (int, float)) and float(raw_speed) > 0:
+        return float(raw_speed)
+    text = str(raw_speed).strip().lower()
+    is_mph = "mph" in text
+    digits = "".join(ch for ch in text.split(";")[0] if ch.isdigit() or ch == ".")
+    try:
+        val = float(digits) if digits else 0.0
+    except ValueError:
+        return default
+    if val <= 0:
+        return default
+    return round(val * (1.60934 if is_mph else 1.0), 2)
+
+
+def _bfs_connected_nodes(graph, max_nodes: int = 45) -> List[object]:
+    """Select up to `max_nodes` connected vertices via BFS rather than an arbitrary slice."""
+    all_nodes = list(graph.nodes)
+    if not all_nodes:
+        return []
+    start = all_nodes[0]
+    visited = [start]
+    seen = {start}
+    idx = 0
+    while idx < len(visited) and len(visited) < max_nodes:
+        cur = visited[idx]
+        idx += 1
+        neighbors = list(graph.successors(cur)) if hasattr(graph, "successors") else list(graph.neighbors(cur))
+        for nb in neighbors:
+            if nb not in seen:
+                seen.add(nb)
+                visited.append(nb)
+                if len(visited) >= max_nodes:
+                    break
+    return visited
+
+
 def _project_latlon_to_xy(nodes_raw: List[dict]) -> Tuple[float, float, List[Node]]:
+    if not nodes_raw:
+        raise ValueError("Cannot project an empty OSM node collection.")
     lat0 = sum(n["lat"] for n in nodes_raw) / len(nodes_raw)
     lon0 = sum(n["lon"] for n in nodes_raw) / len(nodes_raw)
     km_per_lat = 111.32
@@ -108,8 +153,8 @@ def import_osm_scenario(req: OsmImportRequest) -> Scenario:
                 g = ox.graph_from_point(
                     (req.lat, req.lon), dist=req.dist_meters, network_type="drive", simplify=True
                 )
-            # Limit graph size cleanly so canvas and browser stay crisp
-            node_ids = list(g.nodes)[:45]
+            # Select a connected subgraph up to 45 nodes so canvas and routing stay valid
+            node_ids = _bfs_connected_nodes(g, max_nodes=45)
             sub = g.subgraph(node_ids)
             raw_nodes = []
             for nid, data in sub.nodes(data=True):
@@ -124,26 +169,35 @@ def import_osm_scenario(req: OsmImportRequest) -> Scenario:
                 )
             _, _, nodes = _project_latlon_to_xy(raw_nodes)
             edges: List[Edge] = []
+            seen_arcs = set()
             for u, v, _, data in sub.edges(keys=True, data=True):
+                if u == v or (u, v) in seen_arcs:
+                    continue
+                seen_arcs.add((u, v))
                 name = data.get("name", "OSM Street")
                 if isinstance(name, list):
                     name = name[0]
                 hw = data.get("highway", "residential")
                 if isinstance(hw, list):
                     hw = hw[0]
+                hw_str = str(hw).lower()
                 rt: Literal["highway", "arterial", "local"] = (
                     "highway"
-                    if "motorway" in hw or "trunk" in hw
-                    else ("arterial" if "primary" in hw or "secondary" in hw else "local")
+                    if "motorway" in hw_str or "trunk" in hw_str
+                    else ("arterial" if "primary" in hw_str or "secondary" in hw_str else "local")
                 )
+                raw_len = data.get("length")
+                dist_km = round(float(raw_len) / 1000.0, 4) if isinstance(raw_len, (int, float)) and raw_len > 0 else None
                 edges.append(
                     Edge(
                         source=f"osm_{u}",
                         target=f"osm_{v}",
                         name=str(name),
                         road_type=rt,
-                        speed_limit=55.0 if rt == "highway" else (42.0 if rt == "arterial" else 30.0),
-                        one_way=bool(data.get("oneway", False)),
+                        speed_limit=_parse_osm_speed(data.get("maxspeed"), rt),
+                        distance=dist_km,
+                        # OSMnx MultiDiGraph encodes bidirectional roads as opposing directed arcs
+                        one_way=True,
                     )
                 )
             if len(nodes) >= 2:

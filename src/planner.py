@@ -1,10 +1,11 @@
 import json
+import os
 import re
-from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from loguru import logger
 
+from src.capabilities import ALGORITHM_REGISTRY, check_algorithm_compatibility
 from src.config import AppConfig
 from src.graph import GraphContext
 from src.osm_import import import_osm_scenario
@@ -33,6 +34,7 @@ from src.simulation import (
     run_dynamic_simulation,
     run_reliability_analysis,
 )
+from src.solvers.alns import solve_alns
 from src.solvers.pathfinding import (
     solve_alt,
     solve_astar,
@@ -67,6 +69,7 @@ from src.solvers.vrp_adapters import (
     solve_sweep_vrp,
 )
 from src.storage import ScenarioSQLiteStore
+from src.validation import apply_validation
 
 
 class RoutePlannerService:
@@ -92,14 +95,18 @@ class RoutePlannerService:
         return scenarios
 
     def load_scenario(self, scenario_id: Optional[str] = None) -> Scenario:
-        target_id = scenario_id or self.config.app.default_scenario
+        target_id = (scenario_id or self.config.app.default_scenario).strip()
+        if not target_id or "/" in target_id or "\\" in target_id or ".." in target_id:
+            raise FileNotFoundError(f"Scenario '{target_id}' not found in {self.scenarios_dir}")
         for sc in self.list_scenarios():
             if sc.id == target_id:
                 return sc
-        candidate = Path(target_id)
-        if candidate.exists():
-            with open(candidate, "r", encoding="utf-8") as f:
-                return Scenario(**json.load(f))
+        try:
+            stored = self._get_store().get_scenario(target_id)
+            if stored is not None:
+                return stored
+        except Exception:
+            pass
         raise FileNotFoundError(f"Scenario '{target_id}' not found in {self.scenarios_dir}")
 
     def _get_store(self) -> ScenarioSQLiteStore:
@@ -114,7 +121,9 @@ class RoutePlannerService:
         clean_scenario = scenario.model_copy(update={"id": safe_id})
         self.scenarios_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.scenarios_dir / f"{safe_id}.json"
-        out_path.write_text(clean_scenario.model_dump_json(indent=2), encoding="utf-8")
+        tmp_path = out_path.with_suffix(".json.tmp")
+        tmp_path.write_text(clean_scenario.model_dump_json(indent=2), encoding="utf-8")
+        os.replace(tmp_path, out_path)
         try:
             self._get_store().upsert_scenario(clean_scenario)
         except Exception as exc:
@@ -134,18 +143,8 @@ class RoutePlannerService:
             )
         return constraints
 
-    def solve(
-        self,
-        scenario: Scenario,
-        algorithm: str,
-        constraints: Optional[PlanningConstraints] = None,
-    ) -> RouteSolution:
-        cfg_constraints = self._apply_priority_weights(
-            constraints or PlanningConstraints(mode=scenario.default_mode)
-        )
-        ctx = GraphContext(scenario, cfg_constraints, self.config.solver)
-
-        if cfg_constraints.mode == "point_to_point":
+    def _execute_solver(self, ctx: GraphContext, algorithm: str) -> RouteSolution:
+        if ctx.constraints.mode == "point_to_point":
             p2p_dispatch = {
                 "astar": solve_astar,
                 "weighted_astar": solve_weighted_astar,
@@ -162,7 +161,9 @@ class RoutePlannerService:
             if algorithm == "namoa_star":
                 sol, _ = solve_namoa_star(ctx)
                 return sol
-            return p2p_dispatch.get(algorithm, solve_dijkstra)(ctx)
+            if algorithm not in p2p_dispatch:
+                raise ValueError(f"Unsupported point-to-point algorithm '{algorithm}'.")
+            return p2p_dispatch[algorithm](ctx)
 
         tour_dispatch: Dict[str, Callable[[GraphContext], RouteSolution]] = {
             "brute_force": solve_brute_force,
@@ -179,9 +180,44 @@ class RoutePlannerService:
             "clarke_wright": solve_clarke_wright,
             "sweep_vrp": solve_sweep_vrp,
             "fleet_sa": solve_fleet_sa,
+            "alns": solve_alns,
         }
-        solver_fn = tour_dispatch.get(algorithm, solve_simulated_annealing)
-        return solver_fn(ctx)
+        if algorithm not in tour_dispatch:
+            raise ValueError(f"Unsupported tour algorithm '{algorithm}'.")
+        return tour_dispatch[algorithm](ctx)
+
+    def solve(
+        self,
+        scenario: Scenario,
+        algorithm: str,
+        constraints: Optional[PlanningConstraints] = None,
+    ) -> RouteSolution:
+        cfg_constraints = self._apply_priority_weights(
+            constraints or PlanningConstraints(mode=scenario.default_mode)
+        )
+        ctx = GraphContext(scenario, cfg_constraints, self.config.solver)
+        compat = check_algorithm_compatibility(algorithm, ctx)
+        active_algo = algorithm
+        fallback_note: Optional[str] = None
+
+        if not compat.compatible:
+            if cfg_constraints.strict_compatibility:
+                raise ValueError("; ".join(compat.reasons))
+            if cfg_constraints.fallback_on_incompatible and compat.recommended_fallback:
+                active_algo = compat.recommended_fallback
+                fallback_note = (
+                    f"'{algorithm}' incompatible ({'; '.join(compat.reasons)}); "
+                    f"explicitly fell back to '{active_algo}'."
+                )
+            elif algorithm not in ALGORITHM_REGISTRY:
+                raise ValueError("; ".join(compat.reasons))
+
+        sol = self._execute_solver(ctx, active_algo)
+        if fallback_note:
+            sol.capability_warnings.append(fallback_note)
+            if active_algo != algorithm:
+                sol.display_name = f"{sol.display_name} (Fallback from {algorithm})"
+        return apply_validation(ctx, sol, compat=check_algorithm_compatibility(active_algo, ctx))
 
     def evaluate_explicit_path(
         self,
@@ -196,7 +232,7 @@ class RoutePlannerService:
         ctx = GraphContext(scenario, cfg_constraints, self.config.solver)
         indices = [ctx.id_to_idx[pid] for pid in path_ids if pid in ctx.id_to_idx]
         ev = ctx.evaluate_path(indices, mode=cfg_constraints.mode)
-        return RouteSolution(
+        sol = RouteSolution(
             algorithm=algorithm,
             display_name="Constrained Pareto Selection" if algorithm == "pareto_constrained" else algorithm,
             mode=cfg_constraints.mode,
@@ -213,6 +249,7 @@ class RoutePlannerService:
             violations=ev["violations"],
             schedule=ev["schedule"],
         )
+        return apply_validation(ctx, sol)
 
     def compare(
         self,
@@ -281,6 +318,7 @@ class RoutePlannerService:
                 target_algos = [
                     "pyvrp",
                     "ortools",
+                    "alns",
                     "fleet_sa",
                     "clarke_wright",
                     "sweep_vrp",
@@ -317,6 +355,7 @@ class RoutePlannerService:
                 "clarke_wright": solve_clarke_wright,
                 "sweep_vrp": solve_sweep_vrp,
                 "fleet_sa": solve_fleet_sa,
+                "alns": solve_alns,
             }
             for algo in target_algos:
                 if algo in dispatch:
@@ -324,6 +363,11 @@ class RoutePlannerService:
 
             if include_pareto and not is_multi_fleet:
                 pareto_frontier = compute_tour_pareto_frontier(ctx)
+
+        solutions = [
+            apply_validation(ctx, s, compat=check_algorithm_compatibility(s.algorithm, ctx))
+            for s in solutions
+        ]
 
         feasible_sols = [s for s in solutions if s.is_feasible]
         rank_pool = feasible_sols or solutions

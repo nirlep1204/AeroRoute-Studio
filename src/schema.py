@@ -83,6 +83,8 @@ class PlanningConstraints(BaseModel):
     num_vehicles: int = 1
     vehicle_capacities: List[float] = Field(default_factory=list)
     vehicle_speeds: List[float] = Field(default_factory=list)
+    vehicle_mileages: List[float] = Field(default_factory=list)
+    fuel_price_per_liter: Optional[float] = None
     depot_ids: List[str] = Field(default_factory=list)
     vehicle_shift_hours: Optional[float] = None
     driver_break_after_hours: Optional[float] = None
@@ -93,6 +95,8 @@ class PlanningConstraints(BaseModel):
     uniform_road_speed: bool = False
     warm_start: bool = True
     seed: Optional[int] = None
+    strict_compatibility: bool = False
+    fallback_on_incompatible: bool = True
 
 
 class PlanRequest(BaseModel):
@@ -148,6 +152,7 @@ class VehicleRoute(BaseModel):
     total_load: float
     capacity_limit: Optional[float] = None
     avg_speed: Optional[float] = None
+    mileage_km_per_l: Optional[float] = None
     breaks_taken: int = 0
     schedule: List[ScheduleStop] = Field(default_factory=list)
 
@@ -188,6 +193,8 @@ class RouteSolution(BaseModel):
     theoretical_bound: Optional[str] = None
     vehicle_routes: List[VehicleRoute] = Field(default_factory=list)
     explanation: Optional[str] = None
+    optimality_status: Literal["optimal", "pareto_optimal", "approximate", "feasible", "heuristic", "infeasible"] = "feasible"
+    capability_warnings: List[str] = Field(default_factory=list)
 
 
 class ParetoPoint(BaseModel):
